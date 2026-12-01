@@ -14,7 +14,7 @@ export type MoveClassification =
 
 export type GamePhase = 'opening' | 'middlegame' | 'endgame';
 
-export type BoardTheme = 'emerald' | 'walnut' | 'slate';
+export type BoardTheme = 'emerald' | 'walnut' | 'graphite' | 'slate';
 
 export interface EngineLine {
   multipv: number;
@@ -23,6 +23,8 @@ export interface EngineLine {
   mate: number | null;
   pvUci: string[];
   pvSan: string[];
+  nodes?: number;
+  nps?: number;
 }
 
 export interface ParsedMove {

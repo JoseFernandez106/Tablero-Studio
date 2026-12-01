@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ExternalLink, Search, User, Trophy, Clock, ArrowRight } from 'lucide-react';
+import { ArrowRight, Clock, ExternalLink, Search, Trophy, User } from 'lucide-react';
 import {
   fetchChessComArchiveGames,
   fetchChessComProfile,
@@ -37,7 +37,6 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
   const [lichessPerf, setLichessPerf] = useState<string>('all');
   const [games, setGames] = useState<RemoteGameItem[]>([]);
 
-  // Client-side filter on fetched games
   const [searchFilter, setSearchFilter] = useState<string>('');
   const [resultFilter, setResultFilter] = useState<'all' | 'win' | 'loss' | 'draw'>('all');
 
@@ -128,25 +127,24 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
   }, [games, searchFilter, resultFilter]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Search Header Card */}
-      <div className="rounded-xl bg-[#161B22] border border-white/10 p-5 space-y-4">
+      <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="font-display font-bold text-xl text-slate-100">
-              Explorador de Partidas en Chess.com y Lichess
+            <h1 className="font-display font-bold text-lg sm:text-xl text-slate-100">
+              Historial de Jugadores · Chess.com y Lichess
             </h1>
-            <p className="text-sm text-slate-400 mt-0.5">
-              Consulta el historial público de cualquier jugador y carga sus partidas en el motor Stockfish 19.
+            <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Busca cualquier cuenta pública y carga sus partidas directamente en Stockfish 19.
             </p>
           </div>
 
-          {/* Platform Segmented Switch */}
-          <div className="inline-flex items-center p-1 rounded-lg bg-[#0E1116] border border-white/10 shrink-0 self-start md:self-auto">
+          <div className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-lg bg-[#0B0E14] border border-white/10 shrink-0">
             <button
               type="button"
               onClick={() => setPlatform('chesscom')}
-              className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[40px] sm:min-h-[34px] px-4 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 platform === 'chesscom'
                   ? 'bg-emerald-500 text-slate-950'
                   : 'text-slate-400 hover:text-slate-200'
@@ -157,7 +155,7 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
             <button
               type="button"
               onClick={() => setPlatform('lichess')}
-              className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[40px] sm:min-h-[34px] px-4 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 platform === 'lichess'
                   ? 'bg-emerald-500 text-slate-950'
                   : 'text-slate-400 hover:text-slate-200'
@@ -173,7 +171,7 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
             e.preventDefault();
             handleSearch();
           }}
-          className="flex flex-col sm:flex-row gap-3"
+          className="flex flex-col sm:flex-row gap-2.5 sm:gap-3"
         >
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -183,23 +181,22 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
               onChange={(e) => setUsername(e.target.value)}
               placeholder={
                 platform === 'chesscom'
-                  ? 'Nombre de usuario en Chess.com (ej. Hikaru)'
-                  : 'Nombre de usuario en Lichess (ej. DrNykterstein)'
+                  ? 'Usuario de Chess.com (ej. Hikaru)'
+                  : 'Usuario de Lichess (ej. DrNykterstein)'
               }
-              className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#0E1116] border border-white/15 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-lg bg-[#0B0E14] border border-white/15 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="px-6 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-6 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {loading ? 'Buscando…' : 'Buscar Partidas'}
           </button>
         </form>
 
-        {/* Quick Player Examples */}
-        <div className="flex items-center gap-2 flex-wrap text-xs text-slate-400">
+        <div className="flex items-center gap-3 flex-wrap text-xs text-slate-400">
           <span>Ejemplos rápidos:</span>
           {PRESETS[platform].map((preset) => (
             <button
@@ -209,7 +206,7 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
                 setUsername(preset);
                 handleSearch(preset, platform);
               }}
-              className="text-slate-300 hover:text-emerald-400 underline underline-offset-4 transition-colors cursor-pointer"
+              className="py-1 text-slate-300 hover:text-emerald-400 underline underline-offset-4 transition-colors cursor-pointer"
             >
               {preset}
             </button>
@@ -225,41 +222,41 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
 
       {/* Player Profile & Ratings Strip */}
       {profile && (
-        <div className="rounded-xl bg-[#161B22] border border-white/10 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-center gap-4">
+        <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
             {profile.avatar ? (
               <img
                 src={profile.avatar}
                 alt={`Avatar de ${profile.username}`}
                 referrerPolicy="no-referrer"
-                className="w-14 h-14 rounded-lg object-cover border border-white/10 bg-[#0E1116]"
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg object-cover border border-white/10 bg-[#0B0E14]"
               />
             ) : (
-              <div className="w-14 h-14 rounded-lg bg-[#0E1116] border border-white/10 flex items-center justify-center text-slate-400">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-[#0B0E14] border border-white/10 flex items-center justify-center text-slate-400">
                 <User className="w-6 h-6" />
               </div>
             )}
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {profile.title && (
                   <span className="font-mono text-xs font-bold text-amber-400">
                     {profile.title}
                   </span>
                 )}
-                <h2 className="font-display font-bold text-lg text-slate-100">
+                <h2 className="font-display font-bold text-base sm:text-lg text-slate-100 truncate">
                   {profile.username}
                 </h2>
                 <a
                   href={profile.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-slate-400 hover:text-emerald-400 transition-colors"
+                  className="text-slate-400 hover:text-emerald-400 transition-colors p-1"
                   aria-label="Abrir perfil externo"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-400 mt-0.5 truncate">
                 {[
                   profile.platform === 'chesscom' ? 'Chess.com' : 'Lichess.org',
                   profile.name,
@@ -271,7 +268,7 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
             {[
               { label: 'Rápidas', value: profile.ratings.rapid },
               { label: 'Blitz', value: profile.ratings.blitz },
@@ -280,7 +277,7 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
             ].map((stat) => (
               <div
                 key={stat.label}
-                className="px-4 py-2.5 rounded-lg bg-[#0E1116] border border-white/10 min-w-[100px]"
+                className="px-3.5 py-2.5 rounded-lg bg-[#0B0E14] border border-white/[0.08] min-w-[92px]"
               >
                 <div className="text-[11px] text-slate-400">{stat.label}</div>
                 <div className="font-mono tabular-nums text-base font-bold text-slate-100 mt-0.5">
@@ -292,12 +289,11 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
         </div>
       )}
 
-      {/* Games Table Section */}
+      {/* Games List Section */}
       {profile && (
-        <div className="rounded-xl bg-[#161B22] border border-white/10 overflow-hidden">
-          {/* Filters Toolbar */}
-          <div className="p-4 border-b border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#12161E]">
-            <div className="flex items-center gap-3 flex-wrap">
+        <div className="rounded-xl bg-[#121720] border border-white/[0.09] overflow-hidden">
+          <div className="p-3.5 sm:p-4 border-b border-white/[0.08] flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#0E131B]">
+            <div className="flex items-center gap-2.5 flex-wrap">
               {profile.platform === 'chesscom' && profile.archives && profile.archives.length > 0 && (
                 <div className="flex items-center gap-2">
                   <label htmlFor="archive-select" className="text-xs text-slate-400">
@@ -307,7 +303,7 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
                     id="archive-select"
                     value={selectedArchive}
                     onChange={(e) => handleArchiveChange(e.target.value)}
-                    className="bg-[#0E1116] text-xs font-mono text-slate-200 border border-white/10 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
+                    className="min-h-[38px] bg-[#0B0E14] text-xs font-mono text-slate-200 border border-white/10 rounded-md px-2.5 focus:outline-none focus:border-emerald-500"
                   >
                     {profile.archives.slice(0, 24).map((url) => (
                       <option key={url} value={url}>
@@ -327,7 +323,7 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
                     id="lichess-perf"
                     value={lichessPerf}
                     onChange={(e) => handleLichessPerfChange(e.target.value)}
-                    className="bg-[#0E1116] text-xs text-slate-200 border border-white/10 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
+                    className="min-h-[38px] bg-[#0B0E14] text-xs text-slate-200 border border-white/10 rounded-md px-2.5 focus:outline-none focus:border-emerald-500"
                   >
                     <option value="all">Todos los ritmos</option>
                     <option value="rapid">Rápidas</option>
@@ -338,7 +334,7 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
                 </div>
               )}
 
-              <div className="flex items-center gap-1 p-1 rounded-md bg-[#0E1116] border border-white/10">
+              <div className="flex items-center gap-1 p-1 rounded-md bg-[#0B0E14] border border-white/10 overflow-x-auto">
                 {(
                   [
                     { id: 'all', label: 'Todas' },
@@ -351,9 +347,9 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
                     key={rf.id}
                     type="button"
                     onClick={() => setResultFilter(rf.id)}
-                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                    className={`min-h-[32px] px-2.5 rounded text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       resultFilter === rf.id
-                        ? 'bg-[#1E242E] text-emerald-400'
+                        ? 'bg-[#181F2B] text-emerald-400'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
@@ -370,12 +366,11 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 placeholder="Filtrar rival o apertura…"
-                className="w-full pl-8 pr-3 py-1.5 rounded-md bg-[#0E1116] border border-white/10 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                className="w-full min-h-[38px] pl-8 pr-3 py-1.5 rounded-md bg-[#0B0E14] border border-white/10 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>
 
-          {/* Table */}
           {loadingGames ? (
             <div className="p-8 text-center text-xs text-slate-400">
               Cargando partidas del jugador…
@@ -385,56 +380,23 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
               No se encontraron partidas estándar con los filtros actuales.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-slate-400 bg-[#12161E]/60">
-                    <th className="py-2.5 px-4 font-semibold">Jugadores</th>
-                    <th className="py-2.5 px-3 font-semibold">Resultado</th>
-                    <th className="py-2.5 px-3 font-semibold">Ritmo</th>
-                    <th className="py-2.5 px-3 font-semibold">Apertura</th>
-                    <th className="py-2.5 px-3 font-semibold">Fecha</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">Acción</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {filteredGames.map((g) => {
-                    const playedAsBlack =
-                      g.black.username.toLowerCase() === profile.username.toLowerCase();
-                    const dateStr = g.endTime
-                      ? new Date(g.endTime).toLocaleDateString('es-ES', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })
-                      : '—';
+            <>
+              {/* Mobile/Android Touch Cards (< md) */}
+              <div className="md:hidden divide-y divide-white/[0.06]">
+                {filteredGames.map((g) => {
+                  const playedAsBlack =
+                    g.black.username.toLowerCase() === profile.username.toLowerCase();
+                  const dateStr = g.endTime
+                    ? new Date(g.endTime).toLocaleDateString('es-ES', {
+                        day: '2-digit',
+                        month: 'short',
+                      })
+                    : '—';
 
-                    return (
-                      <tr key={g.id} className="hover:bg-white/[0.025] transition-colors">
-                        <td className="py-2.5 px-4">
-                          <div className="flex flex-col gap-0.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="w-2.5 h-2.5 rounded-xs bg-slate-100 inline-block shrink-0" />
-                              <span className="font-medium text-slate-200">{g.white.username}</span>
-                              {g.white.rating && (
-                                <span className="font-mono tabular-nums text-slate-500">
-                                  ({g.white.rating})
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="w-2.5 h-2.5 rounded-xs bg-slate-700 border border-slate-500 inline-block shrink-0" />
-                              <span className="font-medium text-slate-200">{g.black.username}</span>
-                              {g.black.rating && (
-                                <span className="font-mono tabular-nums text-slate-500">
-                                  ({g.black.rating})
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="py-2.5 px-3">
+                  return (
+                    <div key={g.id} className="p-3.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2 text-xs">
                           <span
                             className={`font-semibold ${
                               g.playerWon === true
@@ -446,53 +408,142 @@ export const PlayerLookupView: React.FC<PlayerLookupViewProps> = ({ onSelectGame
                           >
                             {g.resultLabel}
                           </span>
-                        </td>
-
-                        <td className="py-2.5 px-3 text-slate-300">
-                          <div className="flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-slate-500" />
-                            <span className="capitalize">{g.timeClass}</span>
-                          </div>
-                        </td>
-
-                        <td className="py-2.5 px-3 text-slate-300 max-w-[220px] truncate">
+                          <span className="text-slate-500">·</span>
+                          <span className="capitalize text-slate-300">{g.timeClass}</span>
+                          <span className="text-slate-500">·</span>
+                          <span className="font-mono tabular-nums text-slate-400">{dateStr}</span>
+                        </div>
+                        <div className="text-xs text-slate-100 font-medium truncate">
+                          {g.white.username} ({g.white.rating ?? '—'}) vs {g.black.username} (
+                          {g.black.rating ?? '—'})
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
                           {g.eco ? `${g.eco} · ` : ''}
                           {g.opening || 'Partida estándar'}
-                        </td>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onSelectGame(g.pgn, profile.username, playedAsBlack)}
+                        className="min-h-[44px] px-3.5 rounded-lg bg-emerald-500/15 active:bg-emerald-500 text-emerald-300 active:text-slate-950 border border-emerald-500/35 text-xs font-semibold shrink-0 flex items-center gap-1"
+                      >
+                        <span>Analizar</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
 
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-slate-400 whitespace-nowrap">
-                          {dateStr}
-                        </td>
+              {/* Desktop Data Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-white/[0.08] text-slate-400 bg-[#0E131B]/60">
+                      <th className="py-2.5 px-4 font-semibold">Jugadores</th>
+                      <th className="py-2.5 px-3 font-semibold">Resultado</th>
+                      <th className="py-2.5 px-3 font-semibold">Ritmo</th>
+                      <th className="py-2.5 px-3 font-semibold">Apertura</th>
+                      <th className="py-2.5 px-3 font-semibold">Fecha</th>
+                      <th className="py-2.5 px-4 font-semibold text-right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {filteredGames.map((g) => {
+                      const playedAsBlack =
+                        g.black.username.toLowerCase() === profile.username.toLowerCase();
+                      const dateStr = g.endTime
+                        ? new Date(g.endTime).toLocaleDateString('es-ES', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : '—';
 
-                        <td className="py-2.5 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => onSelectGame(g.pgn, profile.username, playedAsBlack)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/30 font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            <span>Analizar</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      return (
+                        <tr key={g.id} className="hover:bg-white/[0.025] transition-colors">
+                          <td className="py-2.5 px-4">
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-xs bg-[#F4EFE3] inline-block shrink-0" />
+                                <span className="font-medium text-slate-200">{g.white.username}</span>
+                                {g.white.rating && (
+                                  <span className="font-mono tabular-nums text-slate-500">
+                                    ({g.white.rating})
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-xs bg-[#262B35] border border-slate-500 inline-block shrink-0" />
+                                <span className="font-medium text-slate-200">{g.black.username}</span>
+                                {g.black.rating && (
+                                  <span className="font-mono tabular-nums text-slate-500">
+                                    ({g.black.rating})
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`font-semibold ${
+                                g.playerWon === true
+                                  ? 'text-emerald-400'
+                                  : g.playerWon === false
+                                    ? 'text-red-400'
+                                    : 'text-slate-300'
+                              }`}
+                            >
+                              {g.resultLabel}
+                            </span>
+                          </td>
+
+                          <td className="py-2.5 px-3 text-slate-300">
+                            <div className="flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-slate-500" />
+                              <span className="capitalize">{g.timeClass}</span>
+                            </div>
+                          </td>
+
+                          <td className="py-2.5 px-3 text-slate-300 max-w-[240px] truncate">
+                            {g.eco ? `${g.eco} · ` : ''}
+                            {g.opening || 'Partida estándar'}
+                          </td>
+
+                          <td className="py-2.5 px-3 font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                            {dateStr}
+                          </td>
+
+                          <td className="py-2.5 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => onSelectGame(g.pgn, profile.username, playedAsBlack)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/30 font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <span>Analizar</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}
 
-      {/* Initial Empty State */}
       {!profile && !loading && !error && (
-        <div className="rounded-xl bg-[#161B22] border border-white/10 p-10 text-center space-y-2">
+        <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-8 sm:p-10 text-center space-y-2">
           <Trophy className="w-8 h-8 text-emerald-400 mx-auto opacity-85" />
           <h3 className="font-display font-semibold text-base text-slate-200">
             Revisa cualquier cuenta pública de Chess.com o Lichess
           </h3>
           <p className="text-xs text-slate-400 max-w-md mx-auto">
-            No necesitas iniciar sesión ni usar claves API. Escribe un nombre de usuario arriba o haz clic en uno de los ejemplos rápidos para ver sus partidas y analizarlas con Stockfish 19.
+            Sin necesidad de iniciar sesión. Escribe un nombre de usuario arriba o selecciona uno de los ejemplos rápidos para analizar sus partidas con Stockfish 19.
           </p>
         </div>
       )}

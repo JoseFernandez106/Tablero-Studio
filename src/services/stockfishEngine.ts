@@ -189,6 +189,8 @@ class StockfishService {
             const multipvMatch = line.match(/\bmultipv\s+(\d+)/);
             const cpMatch = line.match(/\bscore\s+cp\s+(-?\d+)/);
             const mateMatch = line.match(/\bscore\s+mate\s+(-?\d+)/);
+            const nodesMatch = line.match(/\bnodes\s+(\d+)/);
+            const npsMatch = line.match(/\bnps\s+(\d+)/);
             const pvMatch = line.match(/\bpv\s+(.+)$/);
 
             if (!pvMatch) return;
@@ -196,6 +198,8 @@ class StockfishService {
             const mpv = multipvMatch ? parseInt(multipvMatch[1], 10) : 1;
             const scoreCp = cpMatch ? parseInt(cpMatch[1], 10) : null;
             const mate = mateMatch ? parseInt(mateMatch[1], 10) : null;
+            const nodes = nodesMatch ? parseInt(nodesMatch[1], 10) : undefined;
+            const nps = npsMatch ? parseInt(npsMatch[1], 10) : undefined;
             const pvUci = pvMatch[1].trim().split(/\s+/).slice(0, 8);
             const pvSan = uciListToSan(fen, pvUci);
 
@@ -206,6 +210,8 @@ class StockfishService {
               mate,
               pvUci,
               pvSan,
+              nodes,
+              nps,
             });
 
             if (onProgress && parsedDepth >= 4) {

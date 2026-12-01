@@ -10,10 +10,11 @@
   html {
     font-family: var(--font-sans);
     color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    background-color: #0e1116;
+    background-color: #0b0e14;
     color: #f1f5f9;
     overflow-x: hidden;
   }
@@ -21,6 +22,18 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Custom sleek scrollbars for move list and game archives */

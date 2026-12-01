@@ -21,21 +21,53 @@ interface ChessBoardProps {
   onMove?: (from: string, to: string, promotion?: string) => boolean;
 }
 
-const THEME_COLORS: Record<BoardTheme, { light: string; dark: string; highlight: string }> = {
+const THEME_CONFIG: Record<
+  BoardTheme,
+  {
+    frameBg: string;
+    frameBorder: string;
+    light: string;
+    dark: string;
+    highlight: string;
+    coordLight: string;
+    coordDark: string;
+  }
+> = {
   emerald: {
+    frameBg: '#1B221D',
+    frameBorder: 'rgba(115, 149, 82, 0.28)',
     light: '#EEEED2',
-    dark: '#769656',
-    highlight: 'rgba(246, 246, 105, 0.55)',
+    dark: '#739552',
+    highlight: 'rgba(246, 246, 105, 0.56)',
+    coordLight: '#739552',
+    coordDark: '#EEEED2',
   },
   walnut: {
+    frameBg: '#271D15',
+    frameBorder: 'rgba(181, 136, 99, 0.32)',
     light: '#F0D9B5',
     dark: '#B58863',
     highlight: 'rgba(245, 198, 70, 0.52)',
+    coordLight: '#B58863',
+    coordDark: '#F0D9B5',
+  },
+  graphite: {
+    frameBg: '#161B24',
+    frameBorder: 'rgba(148, 163, 184, 0.24)',
+    light: '#DDE3EC',
+    dark: '#556173',
+    highlight: 'rgba(52, 211, 153, 0.42)',
+    coordLight: '#556173',
+    coordDark: '#DDE3EC',
   },
   slate: {
+    frameBg: '#18212B',
+    frameBorder: 'rgba(110, 140, 160, 0.28)',
     light: '#DEE3E6',
-    dark: '#7B93A3',
-    highlight: 'rgba(56, 189, 248, 0.42)',
+    dark: '#6D8A9E',
+    highlight: 'rgba(56, 189, 248, 0.44)',
+    coordLight: '#6D8A9E',
+    coordDark: '#DEE3E6',
   },
 };
 
@@ -88,7 +120,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
   const displayRanks = flipped ? [...RANKS].reverse() : RANKS;
   const displayFiles = flipped ? [...FILES].reverse() : FILES;
-  const palette = THEME_COLORS[theme];
+  const palette = THEME_CONFIG[theme];
 
   const attemptMove = (from: string, to: string) => {
     if (!interactive || !onMove || from === to) return false;
@@ -148,245 +180,262 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   };
 
   return (
-    <div className="relative w-full aspect-square select-none rounded-lg overflow-hidden border border-white/15 shadow-lg bg-[#161B22]">
-      <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
-        {displayRanks.map((rank, visualRowIdx) =>
-          displayFiles.map((file, visualColIdx) => {
-            const sqName = `${file}${rank}`;
-            const boardRow = RANKS.indexOf(rank);
-            const boardCol = FILES.indexOf(file);
-            const isLight = (boardRow + boardCol) % 2 === 0;
-            const piece = boardMatrix[boardRow]?.[boardCol];
-            const isSelected = selectedSquare === sqName;
-            const isLastMove = lastMove?.from === sqName || lastMove?.to === sqName;
-            const isKingInCheck = inCheck && piece?.type === 'k' && piece.color === turn;
-            const isLegalTarget = legalTargets.has(sqName);
-            const isCaptureTarget = legalTargets.get(sqName) === true;
+    <div
+      className="relative w-full aspect-square select-none touch-manipulation rounded-xl p-1.5 sm:p-2.5 shadow-2xl"
+      style={{
+        backgroundColor: palette.frameBg,
+        border: `1px solid ${palette.frameBorder}`,
+      }}
+    >
+      {/* Inner recessed tournament playing surface */}
+      <div className="relative w-full h-full rounded-md overflow-hidden ring-1 ring-black/60 shadow-inner">
+        <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
+          {displayRanks.map((rank, visualRowIdx) =>
+            displayFiles.map((file, visualColIdx) => {
+              const sqName = `${file}${rank}`;
+              const boardRow = RANKS.indexOf(rank);
+              const boardCol = FILES.indexOf(file);
+              const isLight = (boardRow + boardCol) % 2 === 0;
+              const piece = boardMatrix[boardRow]?.[boardCol];
+              const isSelected = selectedSquare === sqName;
+              const isLastMove = lastMove?.from === sqName || lastMove?.to === sqName;
+              const isKingInCheck = inCheck && piece?.type === 'k' && piece.color === turn;
+              const isLegalTarget = legalTargets.has(sqName);
+              const isCaptureTarget = legalTargets.get(sqName) === true;
 
-            const showBadge =
-              classification &&
-              lastMove?.to === sqName &&
-              classification !== 'forced';
+              const showBadge =
+                classification &&
+                lastMove?.to === sqName &&
+                classification !== 'forced';
 
-            const badgeMeta = showBadge ? CLASSIFICATION_META[classification] : null;
+              const badgeMeta = showBadge ? CLASSIFICATION_META[classification] : null;
 
-            return (
-              <div
-                key={sqName}
-                role="button"
-                tabIndex={-1}
-                aria-label={`Casilla ${sqName}${piece ? ` con pieza` : ''}`}
-                onClick={() => handleSquareClick(sqName)}
-                onDragOver={(e) => {
-                  if (interactive) e.preventDefault();
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragFrom && interactive) {
-                    attemptMove(dragFrom, sqName);
-                  }
-                  setDragFrom(null);
-                }}
-                className="relative flex items-center justify-center cursor-pointer"
-                style={{
-                  backgroundColor: isLight ? palette.light : palette.dark,
-                }}
+              const squareBg = isLight
+                ? `linear-gradient(135deg, ${palette.light} 0%, ${palette.light}f2 100%)`
+                : `linear-gradient(135deg, ${palette.dark} 0%, ${palette.dark}eb 100%)`;
+
+              return (
+                <div
+                  key={sqName}
+                  role="button"
+                  tabIndex={-1}
+                  aria-label={`Casilla ${sqName}${piece ? ' con pieza' : ''}`}
+                  onClick={() => handleSquareClick(sqName)}
+                  onDragOver={(e) => {
+                    if (interactive) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragFrom && interactive) {
+                      attemptMove(dragFrom, sqName);
+                    }
+                    setDragFrom(null);
+                  }}
+                  className="relative flex items-center justify-center cursor-pointer group"
+                  style={{
+                    background: squareBg,
+                  }}
+                >
+                  {/* Subtle hover outline on desktop */}
+                  {interactive && (
+                    <div className="absolute inset-0 opacity-0 group-hover:opacity-100 ring-1 ring-inset ring-black/15 pointer-events-none transition-opacity duration-100" />
+                  )}
+
+                  {/* Last Move or Selected Highlight */}
+                  {(isLastMove || isSelected) && (
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        backgroundColor: isSelected
+                          ? 'rgba(16, 185, 129, 0.48)'
+                          : palette.highlight,
+                      }}
+                    />
+                  )}
+
+                  {/* King in Check Radial Glow */}
+                  {isKingInCheck && (
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        background:
+                          'radial-gradient(circle, rgba(220,38,38,0.92) 0%, rgba(220,38,38,0.45) 55%, transparent 80%)',
+                      }}
+                    />
+                  )}
+
+                  {/* Rank Coordinate */}
+                  {visualColIdx === 0 && (
+                    <span
+                      className="absolute top-0.5 left-1 text-[9px] sm:text-[10px] font-mono font-bold leading-none pointer-events-none opacity-85"
+                      style={{ color: isLight ? palette.coordLight : palette.coordDark }}
+                    >
+                      {rank}
+                    </span>
+                  )}
+
+                  {/* File Coordinate */}
+                  {visualRowIdx === 7 && (
+                    <span
+                      className="absolute bottom-0.5 right-1 text-[9px] sm:text-[10px] font-mono font-bold leading-none pointer-events-none opacity-85"
+                      style={{ color: isLight ? palette.coordLight : palette.coordDark }}
+                    >
+                      {file}
+                    </span>
+                  )}
+
+                  {/* Chess Piece */}
+                  {piece && (
+                    <div
+                      draggable={interactive && piece.color === turn}
+                      onDragStart={() => {
+                        if (interactive && piece.color === turn) {
+                          setDragFrom(sqName);
+                          setSelectedSquare(sqName);
+                        }
+                      }}
+                      className={`relative z-10 w-[88%] h-[88%] transition-transform duration-100 ${
+                        interactive && piece.color === turn
+                          ? 'cursor-grab active:cursor-grabbing sm:hover:scale-[1.04] active:scale-95'
+                          : ''
+                      }`}
+                    >
+                      <ChessPiece pieceKey={`${piece.color}${piece.type}`} />
+                    </div>
+                  )}
+
+                  {/* Legal Move Indicators */}
+                  {isLegalTarget && !isCaptureTarget && (
+                    <div className="absolute z-20 w-[28%] h-[28%] rounded-full bg-black/28 pointer-events-none" />
+                  )}
+                  {isLegalTarget && isCaptureTarget && (
+                    <div className="absolute z-20 inset-[6%] rounded-full border-[4px] sm:border-[5px] border-black/28 pointer-events-none" />
+                  )}
+
+                  {/* Move Classification Badge */}
+                  {badgeMeta && (
+                    <div
+                      className="absolute top-0.5 right-0.5 z-30 w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center text-[9px] sm:text-[10px] font-bold text-slate-950 shadow-md border border-slate-950/50 pointer-events-none"
+                      style={{ backgroundColor: badgeMeta.color }}
+                      title={badgeMeta.label}
+                    >
+                      {badgeMeta.short}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* SVG Arrows Overlay */}
+        {arrows.length > 0 && (
+          <svg
+            viewBox="0 0 800 800"
+            className="absolute inset-0 w-full h-full pointer-events-none z-20"
+          >
+            <defs>
+              <marker
+                id="arrow-emerald"
+                markerWidth="4"
+                markerHeight="4"
+                refX="2.4"
+                refY="2"
+                orient="auto"
               >
-                {/* Last Move or Selected Highlight */}
-                {(isLastMove || isSelected) && (
-                  <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={{
-                      backgroundColor: isSelected
-                        ? 'rgba(16, 185, 129, 0.45)'
-                        : palette.highlight,
+                <polygon points="0 0, 4 2, 0 4" fill="rgba(16, 185, 129, 0.92)" />
+              </marker>
+              <marker
+                id="arrow-amber"
+                markerWidth="4"
+                markerHeight="4"
+                refX="2.4"
+                refY="2"
+                orient="auto"
+              >
+                <polygon points="0 0, 4 2, 0 4" fill="rgba(245, 158, 11, 0.88)" />
+              </marker>
+              <marker
+                id="arrow-sky"
+                markerWidth="4"
+                markerHeight="4"
+                refX="2.4"
+                refY="2"
+                orient="auto"
+              >
+                <polygon points="0 0, 4 2, 0 4" fill="rgba(56, 189, 248, 0.88)" />
+              </marker>
+            </defs>
+            {arrows.map((arrow, idx) => {
+              const p1 = squareToSvgCoords(arrow.from);
+              const p2 = squareToSvgCoords(arrow.to);
+              if (!p1 || !p2) return null;
+
+              const dx = p2.x - p1.x;
+              const dy = p2.y - p1.y;
+              const len = Math.hypot(dx, dy);
+              if (len < 1) return null;
+
+              const shorten = 22;
+              const endX = p2.x - (dx / len) * shorten;
+              const endY = p2.y - (dy / len) * shorten;
+
+              const strokeMap = {
+                emerald: 'rgba(16, 185, 129, 0.9)',
+                amber: 'rgba(245, 158, 11, 0.86)',
+                sky: 'rgba(56, 189, 248, 0.86)',
+              };
+
+              return (
+                <line
+                  key={`${arrow.from}-${arrow.to}-${idx}`}
+                  x1={p1.x}
+                  y1={p1.y}
+                  x2={endX}
+                  y2={endY}
+                  stroke={strokeMap[arrow.color]}
+                  strokeWidth="15"
+                  strokeLinecap="round"
+                  markerEnd={`url(#arrow-${arrow.color})`}
+                />
+              );
+            })}
+          </svg>
+        )}
+
+        {/* Pawn Promotion Picker Modal */}
+        {pendingPromotion && (
+          <div className="absolute inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="bg-[#121720] border border-white/15 rounded-xl p-4 shadow-2xl space-y-3">
+              <p className="text-xs font-semibold text-slate-200 text-center">
+                Elige pieza de coronación
+              </p>
+              <div className="flex items-center gap-2">
+                {(['q', 'r', 'b', 'n'] as const).map((promo) => (
+                  <button
+                    key={promo}
+                    type="button"
+                    onClick={() => {
+                      onMove?.(pendingPromotion.from, pendingPromotion.to, promo);
+                      setPendingPromotion(null);
                     }}
-                  />
-                )}
-
-                {/* King in Check Radial Glow */}
-                {isKingInCheck && (
-                  <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={{
-                      background:
-                        'radial-gradient(circle, rgba(220,38,38,0.88) 0%, rgba(220,38,38,0.4) 55%, transparent 78%)',
-                    }}
-                  />
-                )}
-
-                {/* Rank Coordinate on left column */}
-                {visualColIdx === 0 && (
-                  <span
-                    className="absolute top-0.5 left-1 text-[10px] font-mono font-semibold leading-none pointer-events-none"
-                    style={{ color: isLight ? palette.dark : palette.light }}
+                    className="w-12 h-12 sm:w-14 sm:h-14 p-1.5 rounded-lg bg-[#1A212D] hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-500/50 transition-colors cursor-pointer"
                   >
-                    {rank}
-                  </span>
-                )}
-
-                {/* File Coordinate on bottom row */}
-                {visualRowIdx === 7 && (
-                  <span
-                    className="absolute bottom-0.5 right-1 text-[10px] font-mono font-semibold leading-none pointer-events-none"
-                    style={{ color: isLight ? palette.dark : palette.light }}
-                  >
-                    {file}
-                  </span>
-                )}
-
-                {/* Chess Piece */}
-                {piece && (
-                  <div
-                    draggable={interactive && piece.color === turn}
-                    onDragStart={() => {
-                      if (interactive && piece.color === turn) {
-                        setDragFrom(sqName);
-                        setSelectedSquare(sqName);
-                      }
-                    }}
-                    className={`relative z-10 w-[86%] h-[86%] transition-transform duration-100 ${
-                      interactive && piece.color === turn
-                        ? 'cursor-grab active:cursor-grabbing hover:scale-[1.04]'
-                        : ''
-                    }`}
-                  >
-                    <ChessPiece pieceKey={`${piece.color}${piece.type}`} />
-                  </div>
-                )}
-
-                {/* Legal Move Indicators */}
-                {isLegalTarget && !isCaptureTarget && (
-                  <div className="absolute z-20 w-[28%] h-[28%] rounded-full bg-black/25 pointer-events-none" />
-                )}
-                {isLegalTarget && isCaptureTarget && (
-                  <div className="absolute z-20 inset-[7%] rounded-full border-[4px] border-black/25 pointer-events-none" />
-                )}
-
-                {/* Move Classification Badge on Destination Square */}
-                {badgeMeta && (
-                  <div
-                    className="absolute -top-0.5 -right-0.5 z-30 w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[10px] sm:text-[11px] font-bold text-slate-950 shadow-md border border-slate-950/40 pointer-events-none"
-                    style={{ backgroundColor: badgeMeta.color }}
-                    title={badgeMeta.label}
-                  >
-                    {badgeMeta.short}
-                  </div>
-                )}
+                    <ChessPiece pieceKey={`${pendingPromotion.color}${promo}`} />
+                  </button>
+                ))}
               </div>
-            );
-          })
+              <button
+                type="button"
+                onClick={() => setPendingPromotion(null)}
+                className="w-full min-h-[40px] py-1.5 text-xs text-slate-400 hover:text-white transition-colors"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
         )}
       </div>
-
-      {/* SVG Arrows Overlay */}
-      {arrows.length > 0 && (
-        <svg
-          viewBox="0 0 800 800"
-          className="absolute inset-0 w-full h-full pointer-events-none z-20"
-        >
-          <defs>
-            <marker
-              id="arrow-emerald"
-              markerWidth="4"
-              markerHeight="4"
-              refX="2.4"
-              refY="2"
-              orient="auto"
-            >
-              <polygon points="0 0, 4 2, 0 4" fill="rgba(16, 185, 129, 0.9)" />
-            </marker>
-            <marker
-              id="arrow-amber"
-              markerWidth="4"
-              markerHeight="4"
-              refX="2.4"
-              refY="2"
-              orient="auto"
-            >
-              <polygon points="0 0, 4 2, 0 4" fill="rgba(245, 158, 11, 0.85)" />
-            </marker>
-            <marker
-              id="arrow-sky"
-              markerWidth="4"
-              markerHeight="4"
-              refX="2.4"
-              refY="2"
-              orient="auto"
-            >
-              <polygon points="0 0, 4 2, 0 4" fill="rgba(56, 189, 248, 0.85)" />
-            </marker>
-          </defs>
-          {arrows.map((arrow, idx) => {
-            const p1 = squareToSvgCoords(arrow.from);
-            const p2 = squareToSvgCoords(arrow.to);
-            if (!p1 || !p2) return null;
-
-            const dx = p2.x - p1.x;
-            const dy = p2.y - p1.y;
-            const len = Math.hypot(dx, dy);
-            if (len < 1) return null;
-
-            // Shorten slightly at tip so arrowhead lands cleanly inside target square
-            const shorten = 22;
-            const endX = p2.x - (dx / len) * shorten;
-            const endY = p2.y - (dy / len) * shorten;
-
-            const strokeMap = {
-              emerald: 'rgba(16, 185, 129, 0.88)',
-              amber: 'rgba(245, 158, 11, 0.82)',
-              sky: 'rgba(56, 189, 248, 0.82)',
-            };
-
-            return (
-              <line
-                key={`${arrow.from}-${arrow.to}-${idx}`}
-                x1={p1.x}
-                y1={p1.y}
-                x2={endX}
-                y2={endY}
-                stroke={strokeMap[arrow.color]}
-                strokeWidth="15"
-                strokeLinecap="round"
-                markerEnd={`url(#arrow-${arrow.color})`}
-              />
-            );
-          })}
-        </svg>
-      )}
-
-      {/* Pawn Promotion Picker Modal */}
-      {pendingPromotion && (
-        <div className="absolute inset-0 z-40 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-[#161B22] border border-white/15 rounded-xl p-4 shadow-2xl space-y-3">
-            <p className="text-xs font-medium text-slate-300 text-center">
-              Elige pieza de coronación
-            </p>
-            <div className="flex items-center gap-2">
-              {(['q', 'r', 'b', 'n'] as const).map((promo) => (
-                <button
-                  key={promo}
-                  type="button"
-                  onClick={() => {
-                    onMove?.(pendingPromotion.from, pendingPromotion.to, promo);
-                    setPendingPromotion(null);
-                  }}
-                  className="w-14 h-14 p-2 rounded-lg bg-[#1E242E] hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-500/50 transition-colors cursor-pointer"
-                >
-                  <ChessPiece pieceKey={`${pendingPromotion.color}${promo}`} />
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setPendingPromotion(null)}
-              className="w-full py-1.5 text-xs text-slate-400 hover:text-white transition-colors"
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
