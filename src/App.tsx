@@ -25,8 +25,10 @@ import { PuzzlesView } from './components/PuzzlesView';
 import { SplashScreen } from './components/SplashScreen';
 import { SAMPLE_GAMES } from './data/openings';
 import {
+  createInitialAccountDocs,
   isAdminAccount,
   isProActive,
+  sanitizeUsername,
   subscribeFriendships,
   subscribeMyPrivate,
   subscribeMyProfile,
@@ -121,10 +123,18 @@ export default function App() {
     if (!firebaseUser) return;
     const unsubProfile = subscribeMyProfile(firebaseUser.uid, (p) => {
       setProfile(p);
-      // Prompt onboarding if user just signed in and hasn't created profile doc yet
       if (!p) {
-        setAccountModalTab('profile');
-        setAccountModalOpen(true);
+        // Auto-create initial account doc in "usuarios" collection
+        const baseName = firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Jugador';
+        void createInitialAccountDocs({
+          uid: firebaseUser.uid,
+          email: firebaseUser.email || '',
+          usuario: sanitizeUsername(baseName),
+          displayName: baseName.slice(0, 40),
+          pais: 'CO',
+          avatar: firebaseUser.photoURL || 'king_gold',
+          skillLevel: 'intermedio',
+        }).catch(() => {});
       }
     });
     const unsubPriv = subscribeMyPrivate(firebaseUser.uid, setPriv);

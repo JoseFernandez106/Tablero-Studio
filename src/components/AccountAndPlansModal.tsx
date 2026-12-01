@@ -134,12 +134,12 @@ export const AccountAndPlansModal: React.FC<AccountAndPlansModalProps> = ({
 
   useEffect(() => {
     if (profile) {
-      setEditUsername(profile.username);
+      setEditUsername(profile.usuario || profile.username || '');
       setEditDisplay(profile.displayName);
-      setEditBio(profile.bio || '');
-      setEditCountry(profile.country || 'CO');
+      setEditBio(profile.biografia || profile.bio || '');
+      setEditCountry(profile.pais || profile.country || 'CO');
       setEditAvatar(profile.avatar || 'king_gold');
-      setEditOpening(profile.favoriteOpening || 'Apertura Española (Ruy López)');
+      setEditOpening(profile.aperturaFavorita || profile.favoriteOpening || 'Apertura Española (Ruy López)');
       void fetchMyCloudGames(profile.uid).then(setCloudGames).catch(() => {});
     }
   }, [profile]);
@@ -211,9 +211,9 @@ export const AccountAndPlansModal: React.FC<AccountAndPlansModalProps> = ({
       await createInitialAccountDocs({
         uid: firebaseUser.uid,
         email: firebaseUser.email || '',
-        username: obUsername,
+        usuario: obUsername,
         displayName: obDisplayName,
-        country: obCountry,
+        pais: obCountry,
         avatar: obAvatar,
         skillLevel: obLevel,
       });
@@ -231,12 +231,12 @@ export const AccountAndPlansModal: React.FC<AccountAndPlansModalProps> = ({
     setProfileNotice(null);
     try {
       await updateEditableProfile(profile.uid, {
-        username: editUsername,
+        usuario: editUsername,
         displayName: editDisplay,
-        bio: editBio,
-        country: editCountry,
+        biografia: editBio,
+        pais: editCountry,
         avatar: editAvatar,
-        favoriteOpening: editOpening,
+        aperturaFavorita: editOpening,
       });
       setEditing(false);
       setProfileNotice('Perfil actualizado correctamente.');
@@ -792,18 +792,18 @@ export const AccountAndPlansModal: React.FC<AccountAndPlansModalProps> = ({
                   <PlayerAvatar avatar={profile.avatar} name={profile.displayName} size="lg" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <FideTitleTag title={profile.fideTitle} />
+                      <FideTitleTag title={(profile.titulo || profile.fideTitle) as any} />
                       <span className="font-display font-bold text-lg text-[#F3F1EC] truncate">
                         {profile.displayName}
                       </span>
-                      <PlanCrownBadge plan={profile.plan} planExpiresAt={profile.planExpiresAt} />
-                      <span>{getCountryFlag(profile.country)}</span>
+                      <PlanCrownBadge plan={(profile.planActivo || profile.plan) as any} planExpiresAt={profile.vencimientoPlan || profile.planExpiresAt} />
+                      <span>{getCountryFlag(profile.pais || profile.country)}</span>
                     </div>
                     <p className="text-xs text-[#9D988F]">
-                      @{profile.username} · {SKILL_STARTING_ELO[profile.skillLevel].label}
+                      @{profile.usuario || profile.username || 'jugador'} · {SKILL_STARTING_ELO[profile.skillLevel || 'intermedio'].label}
                     </p>
-                    {profile.bio && (
-                      <p className="text-xs text-[#D2CEC6] mt-1">{profile.bio}</p>
+                    {(profile.biografia || profile.bio) && (
+                      <p className="text-xs text-[#D2CEC6] mt-1">{profile.biografia || profile.bio}</p>
                     )}
                   </div>
                 </div>

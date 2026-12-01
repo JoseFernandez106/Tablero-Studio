@@ -458,7 +458,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
             pgn,
             playerColor,
             outcome: gameResultInfo.playerOutcome,
-            skillLevel: profile.skillLevel,
+            skillLevel: profile.skillLevel || 'intermedio',
             telemetry: {
               tabSwitches: appealTabSwitchesRef.current,
               moveDurationsMs: appealMoveDurationsRef.current,

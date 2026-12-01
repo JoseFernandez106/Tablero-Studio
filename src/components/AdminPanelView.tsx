@@ -39,7 +39,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
   const [notice, setNotice] = useState<string | null>(null);
 
   // New Code Form
-  const [newCodePlan, setNewCodePlan] = useState<Exclude<SubscriptionPlan, 'free'>>('pro_monthly');
+  const [newCodePlan, setNewCodePlan] = useState<'insignia' | 'pro_monthly' | 'pro_annual'>('pro_monthly');
   const [newCodeDays, setNewCodeDays] = useState<number>(30);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
@@ -69,7 +69,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
       const created = await adminCreateActivationCode({
         adminUid,
         plan: newCodePlan,
-        durationDays: newCodeDays,
+        diasDuracion: newCodeDays,
       });
       setCodes((prev) => [created, ...prev]);
       setNotice(`Código ${created.code} generado listo para enviar por WhatsApp/Telegram.`);
@@ -78,16 +78,16 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
     }
   };
 
-  const handlePlanChange = async (uid: string, plan: SubscriptionPlan) => {
-    const days = plan === 'pro_annual' ? 365 : 30;
-    await adminUpdateUser({ uid, plan, durationDays: days });
-    setNotice(`Plan actualizado a ${plan} para ${uid}.`);
+  const handlePlanChange = async (uid: string, planActivo: 'gratis' | 'insignia' | 'pro_monthly' | 'pro_annual') => {
+    const days = planActivo === 'pro_annual' ? 365 : 30;
+    await adminUpdateUser({ uid, planActivo, durationDays: days });
+    setNotice(`Plan actualizado a ${planActivo} para ${uid}.`);
     void loadData();
   };
 
-  const handleTitleChange = async (uid: string, fideTitle: FideTitle) => {
-    await adminUpdateUser({ uid, fideTitle });
-    setNotice(`Título FIDE actualizado a ${fideTitle}.`);
+  const handleTitleChange = async (uid: string, titulo: string) => {
+    await adminUpdateUser({ uid, titulo });
+    setNotice(`Título actualizado a ${titulo || 'ninguno'}.`);
     void loadData();
   };
 
@@ -100,8 +100,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
   const filteredAccounts = accounts.filter(({ profile, priv }) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
+    const usr = profile.usuario || profile.username || '';
     return (
-      profile.username.toLowerCase().includes(q) ||
+      usr.toLowerCase().includes(q) ||
       profile.displayName.toLowerCase().includes(q) ||
       (priv?.email || '').toLowerCase().includes(q)
     );
@@ -160,7 +161,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
           }`}
         >
           <KeyRound className="w-4 h-4" />
-          Códigos Nequi ({codes.filter((c) => !c.used).length} activos)
+          Códigos Nequi ({codes.filter((c) => !c.usado && !c.used).length} activos)
         </button>
         <button
           type="button"
@@ -194,68 +195,73 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
           />
 
           <div className="space-y-2 max-h-[58vh] overflow-y-auto">
-            {filteredAccounts.map(({ profile, priv }) => (
-              <div
-                key={profile.uid}
-                className="rounded-xl bg-[#161512] border border-white/[0.06] p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <PlayerAvatar avatar={profile.avatar} name={profile.displayName} size="sm" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <FideTitleTag title={profile.fideTitle} />
-                      <span className="text-sm font-semibold text-[#F3F1EC] truncate">
-                        {profile.displayName}
-                      </span>
-                      <PlanCrownBadge plan={profile.plan} planExpiresAt={profile.planExpiresAt} />
-                      {profile.banned && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#CA3431]/25 text-[#FF9B99] text-[10px] font-bold">
-                          SUSPENDIDO
+            {filteredAccounts.map(({ profile, priv }) => {
+              const currentPlan = profile.planActivo || profile.plan || 'gratis';
+              const currentTitle = profile.titulo || profile.fideTitle || '';
+              const usernameDisplay = profile.usuario || profile.username || '';
+              return (
+                <div
+                  key={profile.uid}
+                  className="rounded-xl bg-[#161512] border border-white/[0.06] p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <PlayerAvatar avatar={profile.avatar} name={profile.displayName} size="sm" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <FideTitleTag title={currentTitle as any} />
+                        <span className="text-sm font-semibold text-[#F3F1EC] truncate">
+                          {profile.displayName}
                         </span>
-                      )}
+                        <PlanCrownBadge plan={currentPlan as any} planExpiresAt={profile.vencimientoPlan || profile.planExpiresAt} />
+                        {profile.banned && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#CA3431]/25 text-[#FF9B99] text-[10px] font-bold">
+                            SUSPENDIDO
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#9D988F] truncate">
+                        @{usernameDisplay} · {priv?.email || profile.email || 'sin correo'} · Blitz {profile.eloBlitz || profile.elo}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-[#9D988F] truncate">
-                      @{profile.username} · {priv?.email || 'sin correo'} · Blitz {profile.eloBlitz}
-                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={currentPlan}
+                      onChange={(e) => void handlePlanChange(profile.uid, e.target.value as any)}
+                      className="h-8 px-2 rounded-lg bg-[#24211D] border border-[#38342D] text-xs text-[#F3F1EC]"
+                    >
+                      <option value="gratis">Gratis</option>
+                      <option value="insignia">Insignia Aura ($5k)</option>
+                      <option value="pro_monthly">PRO Mensual ($25k)</option>
+                      <option value="pro_annual">PRO Anual ($150k)</option>
+                    </select>
+
+                    <select
+                      value={currentTitle}
+                      onChange={(e) => void handleTitleChange(profile.uid, e.target.value)}
+                      className="h-8 px-2 rounded-lg bg-[#24211D] border border-[#38342D] text-xs text-[#F3F1EC]"
+                    >
+                      <option value="">Sin título FIDE</option>
+                      <option value="GM">GM</option>
+                      <option value="IM">IM</option>
+                      <option value="FM">FM</option>
+                      <option value="CM">CM</option>
+                    </select>
+
+                    {profile.banned && (
+                      <button
+                        type="button"
+                        onClick={() => void handleResetFairPlay(profile.uid)}
+                        className="h-8 px-2.5 rounded-lg bg-[#81B64C]/20 text-[#95C662] text-xs font-semibold"
+                      >
+                        Desbanear
+                      </button>
+                    )}
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={profile.plan}
-                    onChange={(e) => void handlePlanChange(profile.uid, e.target.value as SubscriptionPlan)}
-                    className="h-8 px-2 rounded-lg bg-[#24211D] border border-[#38342D] text-xs text-[#F3F1EC]"
-                  >
-                    <option value="free">Gratis</option>
-                    <option value="badge">Insignia Aura ($5k)</option>
-                    <option value="pro_monthly">PRO Mensual ($25k)</option>
-                    <option value="pro_annual">PRO Anual ($150k)</option>
-                  </select>
-
-                  <select
-                    value={profile.fideTitle}
-                    onChange={(e) => void handleTitleChange(profile.uid, e.target.value as FideTitle)}
-                    className="h-8 px-2 rounded-lg bg-[#24211D] border border-[#38342D] text-xs text-[#F3F1EC]"
-                  >
-                    <option value="none">Sin título FIDE</option>
-                    <option value="GM">GM</option>
-                    <option value="IM">IM</option>
-                    <option value="FM">FM</option>
-                    <option value="CM">CM</option>
-                  </select>
-
-                  {profile.banned && (
-                    <button
-                      type="button"
-                      onClick={() => void handleResetFairPlay(profile.uid)}
-                      className="h-8 px-2.5 rounded-lg bg-[#81B64C]/20 text-[#95C662] text-xs font-semibold"
-                    >
-                      Desbanear
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -269,13 +275,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
               <select
                 value={newCodePlan}
                 onChange={(e) => {
-                  const val = e.target.value as Exclude<SubscriptionPlan, 'free'>;
+                  const val = e.target.value as 'insignia' | 'pro_monthly' | 'pro_annual';
                   setNewCodePlan(val);
                   setNewCodeDays(val === 'pro_annual' ? 365 : 30);
                 }}
                 className="h-9 px-3 rounded-lg bg-[#24211D] border border-[#38342D] text-xs text-[#F3F1EC]"
               >
-                <option value="badge">Insignia Aura ($5.000/mes)</option>
+                <option value="insignia">Insignia Aura ($5.000/mes)</option>
                 <option value="pro_monthly">PRO Mensual ($25.000/mes)</option>
                 <option value="pro_annual">PRO Anual ($150.000/año)</option>
               </select>
@@ -303,63 +309,69 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
           </div>
 
           <div className="space-y-2 max-h-[50vh] overflow-y-auto">
-            {codes.map((c) => (
-              <div
-                key={c.code}
-                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#161512] border border-white/[0.06]"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono font-bold text-xs text-[#F3F1EC]">{c.code}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[10px] text-[#D9A441]">
-                      {c.plan} · {c.durationDays}d
-                    </span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                        c.used
-                          ? 'bg-[#CA3431]/20 text-[#E88C88]'
-                          : 'bg-[#81B64C]/20 text-[#95C662]'
-                      }`}
-                    >
-                      {c.used ? 'Canjeado' : 'Disponible'}
-                    </span>
+            {codes.map((c) => {
+              const isUsed = c.usado || c.used;
+              const daysVal = c.diasDuracion || 30;
+              const usedByVal = c.usadoPor || c.usedBy || '';
+              const dateVal = String(c.fechaCreacion || c.usedAt || '').slice(0, 10);
+              return (
+                <div
+                  key={c.code}
+                  className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#161512] border border-white/[0.06]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold text-xs text-[#F3F1EC]">{c.code}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[10px] text-[#D9A441]">
+                        {c.plan} · {daysVal}d
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                          isUsed
+                            ? 'bg-[#CA3431]/20 text-[#E88C88]'
+                            : 'bg-[#81B64C]/20 text-[#95C662]'
+                        }`}
+                      >
+                        {isUsed ? 'Canjeado' : 'Disponible'}
+                      </span>
+                    </div>
+                    {isUsed && (
+                      <p className="text-[10px] text-[#9D988F] mt-0.5">
+                        Usado por: {usedByVal} {dateVal ? `(${dateVal})` : ''}
+                      </p>
+                    )}
                   </div>
-                  {c.used && (
-                    <p className="text-[10px] text-[#9D988F] mt-0.5">
-                      Usado por: {c.usedBy} ({c.usedAt.slice(0, 10)})
-                    </p>
-                  )}
-                </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {!c.used && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!isUsed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(c.code);
+                          setCopiedCode(c.code);
+                          window.setTimeout(() => setCopiedCode(null), 1500);
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs text-[#F3F1EC] inline-flex items-center gap-1"
+                      >
+                        {copiedCode === c.code ? <Check className="w-3.5 h-3.5 text-[#81B64C]" /> : <Copy className="w-3.5 h-3.5" />}
+                        Copiar
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(c.code);
-                        setCopiedCode(c.code);
-                        window.setTimeout(() => setCopiedCode(null), 1500);
+                      onClick={async () => {
+                        await adminDeleteCode(c.code);
+                        setCodes((prev) => prev.filter((x) => x.code !== c.code));
                       }}
-                      className="h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs text-[#F3F1EC] inline-flex items-center gap-1"
+                      className="h-8 w-8 rounded-lg bg-[#CA3431]/15 hover:bg-[#CA3431]/30 text-[#E88C88] inline-flex items-center justify-center"
+                      aria-label="Eliminar código"
                     >
-                      {copiedCode === c.code ? <Check className="w-3.5 h-3.5 text-[#81B64C]" /> : <Copy className="w-3.5 h-3.5" />}
-                      Copiar
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await adminDeleteCode(c.code);
-                      setCodes((prev) => prev.filter((x) => x.code !== c.code));
-                    }}
-                    className="h-8 w-8 rounded-lg bg-[#CA3431]/15 hover:bg-[#CA3431]/30 text-[#E88C88] inline-flex items-center justify-center"
-                    aria-label="Eliminar código"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -375,30 +387,33 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({ adminUid }) => {
               </p>
             </div>
           ) : (
-            flaggedAccounts.map(({ profile, priv }) => (
-              <div
-                key={profile.uid}
-                className="rounded-xl bg-[#161512] border border-[#CA3431]/30 p-3 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-[#F3F1EC]">
-                    {profile.displayName} (@{profile.username})
-                  </p>
-                  <p className="text-xs text-[#B4B0A8]">
-                    Racha sospechosa: <strong className="text-[#E58F2A]">{priv?.suspiciousWinStreak || 0}/16</strong> ·
-                    Estado: <strong>{profile.banned ? 'SUSPENDIDO' : 'EN SEGUIMIENTO SILENCIOSO'}</strong> ·
-                    Apelación Fischer: <strong>{priv?.appealStatus || 'none'}</strong>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleResetFairPlay(profile.uid)}
-                  className="h-9 px-3 rounded-lg bg-[#81B64C] text-[#11150D] font-bold text-xs"
+            flaggedAccounts.map(({ profile, priv }) => {
+              const usr = profile.usuario || profile.username || '';
+              return (
+                <div
+                  key={profile.uid}
+                  className="rounded-xl bg-[#161512] border border-[#CA3431]/30 p-3 flex flex-wrap items-center justify-between gap-3"
                 >
-                  Restaurar / Limpiar
-                </button>
-              </div>
-            ))
+                  <div>
+                    <p className="text-sm font-semibold text-[#F3F1EC]">
+                      {profile.displayName} (@{usr})
+                    </p>
+                    <p className="text-xs text-[#B4B0A8]">
+                      Racha sospechosa: <strong className="text-[#E58F2A]">{priv?.suspiciousWinStreak || 0}/16</strong> ·
+                      Estado: <strong>{profile.banned ? 'SUSPENDIDO' : 'EN SEGUIMIENTO SILENCIOSO'}</strong> ·
+                      Apelación Fischer: <strong>{priv?.appealStatus || 'none'}</strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleResetFairPlay(profile.uid)}
+                    className="h-9 px-3 rounded-lg bg-[#81B64C] text-[#11150D] font-bold text-xs"
+                  >
+                    Restaurar / Limpiar
+                  </button>
+                </div>
+              );
+            })
           )}
         </div>
       )}

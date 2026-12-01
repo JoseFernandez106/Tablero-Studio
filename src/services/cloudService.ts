@@ -8,6 +8,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   updateDoc,
   where,
@@ -18,13 +19,11 @@ import type {
   ActivationCodeRecord,
   AppealStatus,
   CloudGameHistoryRecord,
-  FideTitle,
   FriendshipRecord,
   PublicProfile,
   PvpMatchRecord,
   PvpMode,
   SkillLevel,
-  SubscriptionPlan,
   UserPrivate,
 } from '../types/chess';
 import { DEFAULT_FEN } from '../utils/chessHelpers';
@@ -39,20 +38,24 @@ export const SKILL_STARTING_ELO: Record<SkillLevel, { label: string; elo: number
 };
 
 export function isPlanActive(profile: PublicProfile | null): boolean {
-  if (!profile || profile.plan === 'free') return false;
-  if (!profile.planExpiresAt) return true;
-  const exp = Date.parse(profile.planExpiresAt);
-  return Number.isNaN(exp) || exp > Date.now();
+  if (!profile || !profile.planActivo || profile.planActivo === 'gratis') return false;
+  if (!profile.vencimientoPlan) return true;
+  const exp = Date.parse(profile.vencimientoPlan);
+  if (Number.isNaN(exp)) return true;
+  return exp > Date.now();
 }
 
 export function isProActive(profile: PublicProfile | null): boolean {
   if (!profile) return false;
-  if (profile.plan !== 'pro_monthly' && profile.plan !== 'pro_annual') return false;
+  const plan = profile.planActivo || profile.plan;
+  if (plan !== 'pro_monthly' && plan !== 'pro_annual') return false;
   return isPlanActive(profile);
 }
 
 export function isAnnualActive(profile: PublicProfile | null): boolean {
-  if (!profile || profile.plan !== 'pro_annual') return false;
+  if (!profile) return false;
+  const plan = profile.planActivo || profile.plan;
+  if (plan !== 'pro_annual') return false;
   return isPlanActive(profile);
 }
 
@@ -74,11 +77,11 @@ export async function fetchMyAccountDocs(uid: string): Promise<{
   profile: PublicProfile | null;
   priv: UserPrivate | null;
 }> {
-  const pubPath = `publicProfiles/${uid}`;
+  const pubPath = `usuarios/${uid}`;
   const privPath = `userPrivate/${uid}`;
   try {
     const [pubSnap, privSnap] = await Promise.all([
-      getDoc(doc(db, 'publicProfiles', uid)),
+      getDoc(doc(db, 'usuarios', uid)),
       getDoc(doc(db, 'userPrivate', uid)),
     ]);
     return {
@@ -94,9 +97,9 @@ export function subscribeMyProfile(
   uid: string,
   onChange: (profile: PublicProfile | null) => void
 ): Unsubscribe {
-  const path = `publicProfiles/${uid}`;
+  const path = `usuarios/${uid}`;
   return onSnapshot(
-    doc(db, 'publicProfiles', uid),
+    doc(db, 'usuarios', uid),
     (snap) => {
       onChange(snap.exists() ? (snap.data() as PublicProfile) : null);
     },
@@ -125,26 +128,28 @@ export function subscribeMyPrivate(
 export async function createInitialAccountDocs(params: {
   uid: string;
   email: string;
-  username: string;
+  usuario: string;
   displayName: string;
-  country: string;
+  pais: string;
   avatar: string;
   skillLevel: SkillLevel;
 }): Promise<void> {
   const startElo = SKILL_STARTING_ELO[params.skillLevel].elo;
-  const safeUsername = sanitizeUsername(params.username);
+  const safeUsername = sanitizeUsername(params.usuario || params.email.split('@')[0]);
   const safeDisplay = params.displayName.trim().slice(0, 40) || safeUsername;
   const nowIso = new Date().toISOString();
+  const futureIso = new Date(Date.now() + 3650 * 86_400_000).toISOString();
 
-  const publicData: PublicProfile = {
+  const usuarioData: PublicProfile = {
     uid: params.uid,
-    username: safeUsername,
+    email: params.email.slice(0, 120),
+    usuario: safeUsername,
     displayName: safeDisplay,
     avatar: params.avatar.slice(0, 64) || 'king_gold',
-    country: (params.country || 'CO').slice(0, 8),
-    bio: '',
-    favoriteOpening: 'Apertura Española (Ruy López)',
-    skillLevel: params.skillLevel,
+    pais: (params.pais || 'CO').slice(0, 8),
+    biografia: '',
+    aperturaFavorita: 'Apertura Española (Ruy López)',
+    elo: startElo,
     eloBullet: startElo,
     eloBlitz: startElo,
     eloRapid: startElo,
@@ -154,10 +159,18 @@ export async function createInitialAccountDocs(params: {
     losses: 0,
     whiteWins: 0,
     blackWins: 0,
+    planActivo: 'gratis',
+    vencimientoPlan: futureIso,
+    titulo: '',
+    estadoCuenta: 'activa',
     plan: 'free',
     planExpiresAt: '',
-    redeemedCodeId: '',
     fideTitle: 'none',
+    username: safeUsername,
+    bio: '',
+    country: params.pais || 'CO',
+    favoriteOpening: 'Apertura Española (Ruy López)',
+    skillLevel: params.skillLevel,
     achievements: ['first_account'],
     dailyStreak: 0,
     lastDailyDate: '',
@@ -183,36 +196,41 @@ export async function createInitialAccountDocs(params: {
   };
 
   const batch = writeBatch(db);
-  batch.set(doc(db, 'publicProfiles', params.uid), publicData);
+  batch.set(doc(db, 'usuarios', params.uid), usuarioData);
   batch.set(doc(db, 'userPrivate', params.uid), privateData);
 
   try {
     await batch.commit();
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `publicProfiles/${params.uid}`);
+    handleFirestoreError(err, OperationType.WRITE, `usuarios/${params.uid}`);
   }
 }
 
 export async function updateEditableProfile(
   uid: string,
   updates: {
-    username: string;
+    usuario: string;
     displayName: string;
     avatar: string;
-    country: string;
-    bio: string;
-    favoriteOpening: string;
+    pais: string;
+    biografia: string;
+    aperturaFavorita: string;
   }
 ): Promise<void> {
-  const path = `publicProfiles/${uid}`;
+  const path = `usuarios/${uid}`;
   try {
-    await updateDoc(doc(db, 'publicProfiles', uid), {
-      username: sanitizeUsername(updates.username),
+    const cleanUser = sanitizeUsername(updates.usuario);
+    await updateDoc(doc(db, 'usuarios', uid), {
+      usuario: cleanUser,
+      username: cleanUser,
       displayName: updates.displayName.trim().slice(0, 40) || 'Jugador',
       avatar: updates.avatar.slice(0, 64),
-      country: updates.country.slice(0, 8),
-      bio: updates.bio.trim().slice(0, 180),
-      favoriteOpening: updates.favoriteOpening.trim().slice(0, 80),
+      pais: updates.pais.slice(0, 8),
+      country: updates.pais.slice(0, 8),
+      biografia: updates.biografia.trim().slice(0, 180),
+      bio: updates.biografia.trim().slice(0, 180),
+      aperturaFavorita: updates.aperturaFavorita.trim().slice(0, 80),
+      favoriteOpening: updates.aperturaFavorita.trim().slice(0, 80),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -229,7 +247,7 @@ export async function syncTrainingProgressToProfile(
     >
   >
 ): Promise<void> {
-  const path = `publicProfiles/${uid}`;
+  const path = `usuarios/${uid}`;
   const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
   if (updates.achievements) payload.achievements = updates.achievements.slice(0, 25);
   if (typeof updates.dailyStreak === 'number') payload.dailyStreak = updates.dailyStreak;
@@ -245,7 +263,7 @@ export async function syncTrainingProgressToProfile(
   }
 
   try {
-    await updateDoc(doc(db, 'publicProfiles', uid), payload);
+    await updateDoc(doc(db, 'usuarios', uid), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -254,57 +272,64 @@ export async function syncTrainingProgressToProfile(
 export async function redeemActivationCode(
   uid: string,
   rawCode: string
-): Promise<{ plan: Exclude<SubscriptionPlan, 'free'>; expiresAt: string }> {
+): Promise<{ plan: 'insignia' | 'pro_monthly' | 'pro_annual'; expiresAt: string }> {
   const codeId = rawCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-  if (codeId.length < 6) {
+  if (codeId.length < 3) {
     throw new Error('Código inválido. Verifica los caracteres e inténtalo de nuevo.');
   }
 
-  const codePath = `activationCodes/${codeId}`;
-  let codeSnap;
-  try {
-    codeSnap = await getDoc(doc(db, 'activationCodes', codeId));
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, codePath);
-  }
+  const codeRef = doc(db, 'codigos_promo', codeId);
+  const userRef = doc(db, 'usuarios', uid);
 
-  if (!codeSnap.exists()) {
-    throw new Error('Ese código no existe o no fue emitido.');
-  }
-  const codeData = codeSnap.data() as ActivationCodeRecord;
-  if (codeData.used) {
-    throw new Error('Este código ya fue canjeado anteriormente.');
-  }
-
-  const expiresDate = new Date(Date.now() + codeData.durationDays * 86_400_000).toISOString();
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'activationCodes', codeId), {
-    used: true,
-    usedBy: uid,
-    usedAt: new Date().toISOString(),
-  });
-  batch.update(doc(db, 'publicProfiles', uid), {
-    plan: codeData.plan,
-    planExpiresAt: expiresDate,
-    redeemedCodeId: codeId,
-    updatedAt: serverTimestamp(),
-  });
+  let planResult: 'insignia' | 'pro_monthly' | 'pro_annual' = 'pro_monthly';
+  let expiresDate = new Date(Date.now() + 30 * 86_400_000).toISOString();
 
   try {
-    await batch.commit();
+    await runTransaction(db, async (transaction) => {
+      const codeSnap = await transaction.get(codeRef);
+      if (!codeSnap.exists()) {
+        throw new Error('Ese código no existe en la base de datos.');
+      }
+      const codeData = codeSnap.data() as ActivationCodeRecord;
+      if (codeData.usado || codeData.used) {
+        throw new Error('Este código ya fue canjeado anteriormente.');
+      }
+
+      const days = codeData.diasDuracion || 30;
+      planResult = codeData.plan || 'pro_monthly';
+      const expMs = Date.now() + days * 86_400_000;
+      expiresDate = new Date(expMs).toISOString();
+
+      transaction.update(codeRef, {
+        usado: true,
+        used: true,
+        usadoPor: uid,
+        usedBy: uid,
+        fechaCreacion: codeData.fechaCreacion || new Date().toISOString(),
+      });
+
+      transaction.update(userRef, {
+        planActivo: planResult,
+        plan: planResult,
+        vencimientoPlan: expiresDate,
+        planExpiresAt: expiresDate,
+        updatedAt: serverTimestamp(),
+      });
+    });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `${codePath}|publicProfiles/${uid}`);
+    if (err instanceof Error) throw err;
+    handleFirestoreError(err, OperationType.WRITE, `codigos_promo/${codeId}`);
   }
 
-  return { plan: codeData.plan, expiresAt: expiresDate };
+  return { plan: planResult, expiresAt: expiresDate };
 }
 
 export async function fetchLeaderboard(mode: PvpMode, maxRows = 50): Promise<PublicProfile[]> {
   const eloField = mode === 'bullet' ? 'eloBullet' : mode === 'blitz' ? 'eloBlitz' : 'eloRapid';
-  const path = 'publicProfiles';
+  const path = 'usuarios';
   try {
     const q = query(
-      collection(db, 'publicProfiles'),
+      collection(db, 'usuarios'),
       where('banned', '==', false),
       orderBy(eloField, 'desc'),
       limit(maxRows)
@@ -312,10 +337,9 @@ export async function fetchLeaderboard(mode: PvpMode, maxRows = 50): Promise<Pub
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as PublicProfile);
   } catch (err) {
-    // Fallback if composite index hasn't built yet: list non-banned and sort client-side
     try {
       const qFallback = query(
-        collection(db, 'publicProfiles'),
+        collection(db, 'usuarios'),
         where('banned', '==', false),
         limit(120)
       );
@@ -329,11 +353,11 @@ export async function fetchLeaderboard(mode: PvpMode, maxRows = 50): Promise<Pub
 }
 
 export async function searchPublicPlayers(searchText: string): Promise<PublicProfile[]> {
-  const path = 'publicProfiles';
+  const path = 'usuarios';
   const qLower = searchText.trim().toLowerCase().replace(/^@/, '');
   try {
     const q = query(
-      collection(db, 'publicProfiles'),
+      collection(db, 'usuarios'),
       where('banned', '==', false),
       limit(100)
     );
@@ -343,7 +367,7 @@ export async function searchPublicPlayers(searchText: string): Promise<PublicPro
     return all
       .filter(
         (p) =>
-          p.username.toLowerCase().includes(qLower) ||
+          (p.usuario || p.username || '').toLowerCase().includes(qLower) ||
           p.displayName.toLowerCase().includes(qLower)
       )
       .slice(0, 25);
@@ -353,9 +377,9 @@ export async function searchPublicPlayers(searchText: string): Promise<PublicPro
 }
 
 export async function getPublicProfileById(uid: string): Promise<PublicProfile | null> {
-  const path = `publicProfiles/${uid}`;
+  const path = `usuarios/${uid}`;
   try {
-    const snap = await getDoc(doc(db, 'publicProfiles', uid));
+    const snap = await getDoc(doc(db, 'usuarios', uid));
     return snap.exists() ? (snap.data() as PublicProfile) : null;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
@@ -733,8 +757,9 @@ export async function recordPvpOutcomeAndFairPlay(params: {
   const autoBanned = nextStreak >= 16;
 
   const batch = writeBatch(db);
-  batch.update(doc(db, 'publicProfiles', profile.uid), {
+  batch.update(doc(db, 'usuarios', profile.uid), {
     [eloField]: newElo,
+    elo: mode === 'blitz' ? newElo : profile.elo,
     eloHistory: nextHistory,
     wins: profile.wins + (outcome === 'win' ? 1 : 0),
     draws: profile.draws + (outcome === 'draw' ? 1 : 0),
@@ -755,8 +780,9 @@ export async function recordPvpOutcomeAndFairPlay(params: {
   }
 
   if (autoBanned) {
-    batch.update(doc(db, 'publicProfiles', profile.uid), {
+    batch.update(doc(db, 'usuarios', profile.uid), {
       banned: true,
+      estadoCuenta: 'suspendida',
       updatedAt: serverTimestamp(),
     });
   }
@@ -764,7 +790,7 @@ export async function recordPvpOutcomeAndFairPlay(params: {
   try {
     await batch.commit();
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `publicProfiles/${profile.uid}`);
+    handleFirestoreError(err, OperationType.WRITE, `usuarios/${profile.uid}`);
   }
 
   return { newElo, delta, autoBanned };
@@ -793,8 +819,9 @@ export async function recordFischerAppealOutcome(params: {
   const cleanBatch = writeBatch(db);
   cleanBatch.update(doc(db, 'userPrivate', uid), privPayload);
   if (passed) {
-    cleanBatch.update(doc(db, 'publicProfiles', uid), {
+    cleanBatch.update(doc(db, 'usuarios', uid), {
       banned: false,
+      estadoCuenta: 'activa',
       updatedAt: serverTimestamp(),
     });
   }
@@ -845,14 +872,14 @@ export async function fetchMyCloudGames(uid: string): Promise<CloudGameHistoryRe
 }
 
 // ============================================================================
-// ADMIN PANEL OPERATIONS
+// ADMIN PANEL OPERATIONS (USUARIOS & CODIGOS_PROMO)
 // ============================================================================
 export async function adminFetchAllAccounts(): Promise<
   Array<{ profile: PublicProfile; priv: UserPrivate | null }>
 > {
   try {
-    const [pubSnap, privSnap] = await Promise.all([
-      getDocs(query(collection(db, 'publicProfiles'), limit(200))),
+    const [usrSnap, privSnap] = await Promise.all([
+      getDocs(query(collection(db, 'usuarios'), limit(200))),
       getDocs(query(collection(db, 'userPrivate'), limit(200))),
     ]);
     const privMap = new Map<string, UserPrivate>();
@@ -860,39 +887,56 @@ export async function adminFetchAllAccounts(): Promise<
       const data = d.data() as UserPrivate;
       privMap.set(data.uid, data);
     }
-    return pubSnap.docs.map((d) => {
+    return usrSnap.docs.map((d) => {
       const p = d.data() as PublicProfile;
       return { profile: p, priv: privMap.get(p.uid) || null };
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'publicProfiles|userPrivate');
+    handleFirestoreError(err, OperationType.LIST, 'usuarios|userPrivate');
   }
 }
 
 export async function adminUpdateUser(params: {
   uid: string;
-  plan?: SubscriptionPlan;
+  planActivo?: 'gratis' | 'insignia' | 'pro_monthly' | 'pro_annual';
   durationDays?: number;
-  fideTitle?: FideTitle;
+  titulo?: string;
+  estadoCuenta?: 'activa' | 'vigilada' | 'suspendida';
   banned?: boolean;
   eloBlitz?: number;
   resetFairPlay?: boolean;
 }): Promise<void> {
-  const { uid, plan, durationDays = 30, fideTitle, banned, eloBlitz, resetFairPlay } = params;
-  const pubUpdates: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  const { uid, planActivo, durationDays = 30, titulo, estadoCuenta, banned, eloBlitz, resetFairPlay } = params;
+  const userUpdates: Record<string, unknown> = { updatedAt: serverTimestamp() };
   const privUpdates: Record<string, unknown> = { updatedAt: serverTimestamp() };
 
-  if (plan !== undefined) {
-    pubUpdates.plan = plan;
-    pubUpdates.planExpiresAt =
-      plan === 'free' ? '' : new Date(Date.now() + durationDays * 86_400_000).toISOString();
+  if (planActivo !== undefined) {
+    userUpdates.planActivo = planActivo;
+    userUpdates.plan = planActivo;
+    userUpdates.vencimientoPlan =
+      planActivo === 'gratis' ? '' : new Date(Date.now() + durationDays * 86_400_000).toISOString();
+    userUpdates.planExpiresAt = userUpdates.vencimientoPlan;
   }
-  if (fideTitle !== undefined) pubUpdates.fideTitle = fideTitle;
+  if (titulo !== undefined) {
+    userUpdates.titulo = titulo;
+    userUpdates.fideTitle = titulo === 'GM' || titulo === 'IM' || titulo === 'FM' || titulo === 'CM' ? titulo : 'none';
+  }
+  if (estadoCuenta !== undefined) {
+    userUpdates.estadoCuenta = estadoCuenta;
+    if (estadoCuenta === 'suspendida') {
+      userUpdates.banned = true;
+      privUpdates.banned = true;
+    } else if (estadoCuenta === 'activa') {
+      userUpdates.banned = false;
+      privUpdates.banned = false;
+    }
+  }
   if (typeof eloBlitz === 'number') {
-    pubUpdates.eloBlitz = Math.max(100, Math.min(3600, Math.round(eloBlitz)));
+    userUpdates.eloBlitz = Math.max(100, Math.min(3600, Math.round(eloBlitz)));
   }
   if (typeof banned === 'boolean') {
-    pubUpdates.banned = banned;
+    userUpdates.banned = banned;
+    userUpdates.estadoCuenta = banned ? 'suspendida' : 'activa';
     privUpdates.banned = banned;
     if (!banned) privUpdates.appealStatus = 'passed';
   }
@@ -901,44 +945,47 @@ export async function adminUpdateUser(params: {
     privUpdates.watchlistFlag = false;
     privUpdates.banned = false;
     privUpdates.appealStatus = 'none';
-    pubUpdates.banned = false;
+    userUpdates.banned = false;
+    userUpdates.estadoCuenta = 'activa';
   }
 
   const batch = writeBatch(db);
-  batch.update(doc(db, 'publicProfiles', uid), pubUpdates);
+  batch.update(doc(db, 'usuarios', uid), userUpdates);
   if (Object.keys(privUpdates).length > 1) {
     batch.update(doc(db, 'userPrivate', uid), privUpdates);
   }
   try {
     await batch.commit();
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `admin:${uid}`);
+    handleFirestoreError(err, OperationType.WRITE, `admin:usuarios/${uid}`);
   }
 }
 
 export async function adminCreateActivationCode(params: {
   adminUid: string;
-  plan: Exclude<SubscriptionPlan, 'free'>;
-  durationDays: number;
+  plan: 'insignia' | 'pro_monthly' | 'pro_annual';
+  diasDuracion: number;
 }): Promise<ActivationCodeRecord> {
   const suffix = () => Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
-  const prefix = params.plan === 'badge' ? 'AURA' : params.plan === 'pro_annual' ? 'ANUAL' : 'PRO';
-  const code = `AJ-${prefix}-${suffix()}-${suffix()}`;
-  const path = `activationCodes/${code}`;
+  const prefix = params.plan === 'insignia' ? 'INS' : params.plan === 'pro_annual' ? 'ANU' : 'PRO';
+  const code = `${prefix}-${suffix()}-${suffix()}`;
+  const path = `codigos_promo/${code}`;
 
   const docData: ActivationCodeRecord = {
     code,
     plan: params.plan,
-    durationDays: params.durationDays,
+    diasDuracion: params.diasDuracion,
+    usado: false,
     used: false,
+    usadoPor: '',
     usedBy: '',
-    usedAt: '',
+    fechaCreacion: new Date().toISOString(),
     createdBy: params.adminUid,
     createdAt: serverTimestamp(),
   };
 
   const batch = writeBatch(db);
-  batch.set(doc(db, 'activationCodes', code), docData);
+  batch.set(doc(db, 'codigos_promo', code), docData);
   try {
     await batch.commit();
   } catch (err) {
@@ -949,18 +996,18 @@ export async function adminCreateActivationCode(params: {
 
 export async function adminFetchCodes(): Promise<ActivationCodeRecord[]> {
   try {
-    const snap = await getDocs(query(collection(db, 'activationCodes'), limit(120)));
+    const snap = await getDocs(query(collection(db, 'codigos_promo'), limit(150)));
     return snap.docs.map((d) => d.data() as ActivationCodeRecord);
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'activationCodes');
+    handleFirestoreError(err, OperationType.LIST, 'codigos_promo');
   }
 }
 
 export async function adminDeleteCode(code: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'activationCodes', code));
+    await deleteDoc(doc(db, 'codigos_promo', code));
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `activationCodes/${code}`);
+    handleFirestoreError(err, OperationType.DELETE, `codigos_promo/${code}`);
   }
 }
 

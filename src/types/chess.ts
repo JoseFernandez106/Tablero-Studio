@@ -85,13 +85,14 @@ export interface EloSnapshot {
 
 export interface PublicProfile {
   uid: string;
-  username: string;
+  email: string;
+  usuario: string;
   displayName: string;
   avatar: string;
-  country: string;
-  bio: string;
-  favoriteOpening: string;
-  skillLevel: SkillLevel;
+  pais: string;
+  biografia: string;
+  aperturaFavorita: string;
+  elo: number;
   eloBullet: number;
   eloBlitz: number;
   eloRapid: number;
@@ -101,10 +102,19 @@ export interface PublicProfile {
   losses: number;
   whiteWins: number;
   blackWins: number;
-  plan: SubscriptionPlan;
-  planExpiresAt: string;
-  redeemedCodeId: string;
-  fideTitle: FideTitle;
+  planActivo: 'gratis' | 'insignia' | 'pro_monthly' | 'pro_annual';
+  vencimientoPlan: string;
+  titulo: string;
+  estadoCuenta: 'activa' | 'vigilada' | 'suspendida';
+  // Legacy / helper aliases for compatibility across app components
+  plan?: 'free' | 'badge' | 'pro_monthly' | 'pro_annual';
+  planExpiresAt?: string;
+  fideTitle?: 'none' | 'GM' | 'IM' | 'FM' | 'CM';
+  username?: string;
+  bio?: string;
+  country?: string;
+  favoriteOpening?: string;
+  skillLevel?: SkillLevel;
   achievements: string[];
   dailyStreak: number;
   lastDailyDate: string;
@@ -131,12 +141,16 @@ export interface UserPrivate {
 
 export interface ActivationCodeRecord {
   code: string;
-  plan: Exclude<SubscriptionPlan, 'free'>;
-  durationDays: number;
-  used: boolean;
-  usedBy: string;
-  usedAt: string;
-  createdBy: string;
+  plan: 'insignia' | 'pro_monthly' | 'pro_annual';
+  diasDuracion: number;
+  usado: boolean;
+  usadoPor: string;
+  fechaCreacion?: string | unknown;
+  // Legacy aliases
+  used?: boolean;
+  usedBy?: string;
+  usedAt?: string;
+  createdBy?: string;
   createdAt?: unknown;
 }
 

@@ -13,537 +13,89 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // =========================================================================
-    // PHASE 3: GLOBAL PRIMITIVES
-    // =========================================================================
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
-    }
-
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isOwner(uid) {
-      return isVerifiedUser() && request.auth.uid == uid;
+      return isSignedIn() && request.auth.uid == uid;
     }
 
     function isAdmin() {
-      return isVerifiedUser() && (
+      return isSignedIn() && (
         request.auth.token.email == 'josealbertofernandezpushaina97@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
-    function isValidSkillLevel(val) {
-      return val is string && val in ['principiante', 'intermedio', 'avanzado', 'gran_maestro'];
-    }
-
-    function isValidStartingElo(val) {
-      return val is number && val in [500, 1100, 1550, 2700];
-    }
-
-    function isValidEloRange(val) {
-      return val is number && val >= 100 && val <= 3600;
-    }
-
-    function isValidPlan(val) {
-      return val is string && val in ['free', 'badge', 'pro_monthly', 'pro_annual'];
-    }
-
-    function isValidPaidPlan(val) {
-      return val is string && val in ['badge', 'pro_monthly', 'pro_annual'];
-    }
-
-    function isValidTitle(val) {
-      return val is string && val in ['none', 'GM', 'IM', 'FM', 'CM'];
-    }
-
-    function isValidPublicProfile(data) {
-      return data.keys().hasAll([
-          'uid', 'username', 'displayName', 'avatar', 'country', 'bio',
-          'favoriteOpening', 'skillLevel', 'eloBullet', 'eloBlitz', 'eloRapid',
-          'eloHistory', 'wins', 'draws', 'losses', 'whiteWins', 'blackWins',
-          'plan', 'planExpiresAt', 'redeemedCodeId', 'fideTitle', 'achievements',
-          'dailyStreak', 'lastDailyDate', 'puzzleRating', 'puzzleBestRush',
-          'coordBestScore', 'banned', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'uid', 'username', 'displayName', 'avatar', 'country', 'bio',
-          'favoriteOpening', 'skillLevel', 'eloBullet', 'eloBlitz', 'eloRapid',
-          'eloHistory', 'wins', 'draws', 'losses', 'whiteWins', 'blackWins',
-          'plan', 'planExpiresAt', 'redeemedCodeId', 'fideTitle', 'achievements',
-          'dailyStreak', 'lastDailyDate', 'puzzleRating', 'puzzleBestRush',
-          'coordBestScore', 'banned', 'createdAt', 'updatedAt'
-        ]) &&
-        isValidId(data.uid) &&
-        data.username is string && data.username.size() >= 2 && data.username.size() <= 24 && data.username.matches('^[a-zA-Z0-9_\\.]+$') &&
-        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
-        data.avatar is string && data.avatar.size() <= 64 &&
-        data.country is string && data.country.size() <= 8 &&
-        data.bio is string && data.bio.size() <= 180 &&
-        data.favoriteOpening is string && data.favoriteOpening.size() <= 80 &&
-        isValidSkillLevel(data.skillLevel) &&
-        isValidEloRange(data.eloBullet) &&
-        isValidEloRange(data.eloBlitz) &&
-        isValidEloRange(data.eloRapid) &&
-        data.eloHistory is list && data.eloHistory.size() <= 30 &&
-        (data.eloHistory.size() == 0 || data.eloHistory[0] is map) &&
-        data.wins is number && data.wins >= 0 && data.wins <= 100000 &&
-        data.draws is number && data.draws >= 0 && data.draws <= 100000 &&
-        data.losses is number && data.losses >= 0 && data.losses <= 100000 &&
-        data.whiteWins is number && data.whiteWins >= 0 && data.whiteWins <= 100000 &&
-        data.blackWins is number && data.blackWins >= 0 && data.blackWins <= 100000 &&
-        isValidPlan(data.plan) &&
-        data.planExpiresAt is string && data.planExpiresAt.size() <= 40 &&
-        data.redeemedCodeId is string && data.redeemedCodeId.size() <= 40 &&
-        isValidTitle(data.fideTitle) &&
-        data.achievements is list && data.achievements.size() <= 25 &&
-        (data.achievements.size() == 0 || data.achievements[0] is string) &&
-        data.dailyStreak is number && data.dailyStreak >= 0 && data.dailyStreak <= 36500 &&
-        data.lastDailyDate is string && data.lastDailyDate.size() <= 20 &&
-        data.puzzleRating is number && data.puzzleRating >= 400 && data.puzzleRating <= 3500 &&
-        data.puzzleBestRush is number && data.puzzleBestRush >= 0 && data.puzzleBestRush <= 500 &&
-        data.coordBestScore is number && data.coordBestScore >= 0 && data.coordBestScore <= 500 &&
-        data.banned is bool &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidUserPrivate(data) {
-      return data.keys().hasAll([
-          'uid', 'email', 'suspiciousWinStreak', 'watchlistFlag',
-          'banned', 'appealStatus', 'appealAttempts', 'lastAppealAt',
-          'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'uid', 'email', 'suspiciousWinStreak', 'watchlistFlag',
-          'banned', 'appealStatus', 'appealAttempts', 'lastAppealAt',
-          'createdAt', 'updatedAt'
-        ]) &&
-        isValidId(data.uid) &&
-        data.email is string && data.email.size() <= 120 &&
-        data.suspiciousWinStreak is number && data.suspiciousWinStreak >= 0 && data.suspiciousWinStreak <= 1000 &&
-        data.watchlistFlag is bool &&
-        data.banned is bool &&
-        data.appealStatus is string && data.appealStatus in ['none', 'eligible', 'passed', 'failed'] &&
-        data.appealAttempts is number && data.appealAttempts >= 0 && data.appealAttempts <= 1000 &&
-        data.lastAppealAt is string && data.lastAppealAt.size() <= 40 &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidActivationCode(data) {
-      return data.keys().hasAll([
-          'code', 'plan', 'durationDays', 'used', 'usedBy', 'usedAt', 'createdBy', 'createdAt'
-        ]) &&
-        data.keys().hasOnly([
-          'code', 'plan', 'durationDays', 'used', 'usedBy', 'usedAt', 'createdBy', 'createdAt'
-        ]) &&
-        data.code is string && data.code.size() >= 6 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9\\-]+$') &&
-        isValidPaidPlan(data.plan) &&
-        data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 3650 &&
-        data.used is bool &&
-        data.usedBy is string && data.usedBy.size() <= 128 &&
-        data.usedAt is string && data.usedAt.size() <= 40 &&
-        data.createdBy is string && data.createdBy.size() <= 128 &&
-        data.createdAt is timestamp;
-    }
-
-    function isValidFriendship(data) {
-      return data.keys().hasAll([
-          'id', 'users', 'requesterUid', 'recipientUid',
-          'requesterName', 'recipientName', 'status', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'id', 'users', 'requesterUid', 'recipientUid',
-          'requesterName', 'recipientName', 'status', 'createdAt', 'updatedAt'
-        ]) &&
-        isValidId(data.id) &&
-        data.users is list && data.users.size() == 2 &&
-        data.users[0] is string && data.users[1] is string &&
-        data.requesterUid is string && data.requesterUid.size() <= 128 &&
-        data.recipientUid is string && data.recipientUid.size() <= 128 &&
-        data.requesterUid != data.recipientUid &&
-        data.requesterUid in data.users && data.recipientUid in data.users &&
-        data.requesterName is string && data.requesterName.size() <= 40 &&
-        data.recipientName is string && data.recipientName.size() <= 40 &&
-        data.status is string && data.status in ['pending', 'accepted', 'declined'] &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidPvpMatch(data) {
-      return data.keys().hasAll([
-          'id', 'code', 'mode', 'timeControl', 'rated', 'status',
-          'invitedUid', 'whiteUid', 'whiteName', 'whiteElo',
-          'blackUid', 'blackName', 'blackElo', 'fen', 'pgn', 'moves',
-          'turn', 'whiteTimeMs', 'blackTimeMs', 'lastMoveAtMs',
-          'drawOfferBy', 'quickReaction', 'winner', 'resultReason',
-          'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'id', 'code', 'mode', 'timeControl', 'rated', 'status',
-          'invitedUid', 'whiteUid', 'whiteName', 'whiteElo',
-          'blackUid', 'blackName', 'blackElo', 'fen', 'pgn', 'moves',
-          'turn', 'whiteTimeMs', 'blackTimeMs', 'lastMoveAtMs',
-          'drawOfferBy', 'quickReaction', 'winner', 'resultReason',
-          'createdAt', 'updatedAt'
-        ]) &&
-        isValidId(data.id) &&
-        data.code is string && data.code.size() >= 4 && data.code.size() <= 16 && data.code.matches('^[A-Z0-9]+$') &&
-        data.mode is string && data.mode in ['bullet', 'blitz', 'rapid'] &&
-        data.timeControl is string && data.timeControl.size() <= 12 &&
-        data.rated is bool &&
-        data.status is string && data.status in ['waiting', 'active', 'finished', 'abandoned'] &&
-        data.invitedUid is string && data.invitedUid.size() <= 128 &&
-        data.whiteUid is string && data.whiteUid.size() <= 128 &&
-        data.whiteName is string && data.whiteName.size() <= 40 &&
-        data.whiteElo is number && data.whiteElo >= 100 && data.whiteElo <= 3600 &&
-        data.blackUid is string && data.blackUid.size() <= 128 &&
-        data.blackName is string && data.blackName.size() <= 40 &&
-        data.blackElo is number && data.blackElo >= 0 && data.blackElo <= 3600 &&
-        data.fen is string && data.fen.size() <= 120 &&
-        data.pgn is string && data.pgn.size() <= 12000 &&
-        data.moves is list && data.moves.size() <= 300 &&
-        (data.moves.size() == 0 || data.moves[0] is string) &&
-        data.turn is string && data.turn in ['w', 'b'] &&
-        data.whiteTimeMs is number && data.whiteTimeMs >= 0 && data.whiteTimeMs <= 3600000 &&
-        data.blackTimeMs is number && data.blackTimeMs >= 0 && data.blackTimeMs <= 3600000 &&
-        data.lastMoveAtMs is number && data.lastMoveAtMs >= 0 &&
-        data.drawOfferBy is string && data.drawOfferBy.size() <= 128 &&
-        data.quickReaction is string && data.quickReaction.size() <= 80 &&
-        data.winner is string && data.winner in ['none', 'w', 'b', 'draw'] &&
-        data.resultReason is string && data.resultReason.size() <= 40 &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidGameHistory(data) {
-      return data.keys().hasAll([
-          'id', 'ownerUid', 'whiteUid', 'blackUid', 'whiteName', 'blackName',
-          'mode', 'timeControl', 'result', 'winner', 'pgn', 'eco',
-          'openingName', 'accuracyWhite', 'accuracyBlack', 'createdAt'
-        ]) &&
-        data.keys().hasOnly([
-          'id', 'ownerUid', 'whiteUid', 'blackUid', 'whiteName', 'blackName',
-          'mode', 'timeControl', 'result', 'winner', 'pgn', 'eco',
-          'openingName', 'accuracyWhite', 'accuracyBlack', 'createdAt'
-        ]) &&
-        isValidId(data.id) &&
-        data.ownerUid is string && data.ownerUid.size() <= 128 &&
-        data.whiteUid is string && data.whiteUid.size() <= 128 &&
-        data.blackUid is string && data.blackUid.size() <= 128 &&
-        data.whiteName is string && data.whiteName.size() <= 50 &&
-        data.blackName is string && data.blackName.size() <= 50 &&
-        data.mode is string && data.mode.size() <= 20 &&
-        data.timeControl is string && data.timeControl.size() <= 16 &&
-        data.result is string && data.result.size() <= 12 &&
-        data.winner is string && data.winner.size() <= 12 &&
-        data.pgn is string && data.pgn.size() <= 14000 &&
-        data.eco is string && data.eco.size() <= 10 &&
-        data.openingName is string && data.openingName.size() <= 120 &&
-        data.accuracyWhite is number && data.accuracyWhite >= 0 && data.accuracyWhite <= 100 &&
-        data.accuracyBlack is number && data.accuracyBlack >= 0 && data.accuracyBlack <= 100 &&
-        data.createdAt is timestamp;
-    }
-
     // =========================================================================
-    // 1. PUBLIC PROFILES (PII-free)
+    // 1. USUARIOS (Colección principal de usuarios)
     // =========================================================================
-    match /publicProfiles/{uid} {
-      allow get: if isValidId(uid) && isSignedIn();
-      allow list: if isAdmin() || (isSignedIn() && resource.data.banned == false);
+    match /usuarios/{uid} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
 
-      allow create: if isValidId(uid) &&
+      allow create: if isOwner(uid) &&
+        request.resource.data.uid == uid &&
+        request.resource.data.email == request.auth.token.email;
+
+      allow update: if isAdmin() || (
         isOwner(uid) &&
-        isValidPublicProfile(incoming()) &&
-        incoming().uid == uid &&
-        incoming().plan == 'free' &&
-        incoming().fideTitle == 'none' &&
-        incoming().banned == false &&
-        incoming().eloBullet == incoming().eloBlitz &&
-        incoming().eloBlitz == incoming().eloRapid &&
-        isValidStartingElo(incoming().eloBullet) &&
-        incoming().wins == 0 && incoming().draws == 0 && incoming().losses == 0 &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-
-      allow update: if isValidId(uid) &&
-        isValidPublicProfile(incoming()) &&
-        incoming().uid == existing().uid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() ||
-          (isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'username', 'displayName', 'avatar', 'country', 'bio',
-              'favoriteOpening', 'achievements', 'dailyStreak', 'lastDailyDate',
-              'puzzleRating', 'puzzleBestRush', 'coordBestScore', 'updatedAt'
-            ])
-          ) ||
-          (isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'eloBullet', 'eloBlitz', 'eloRapid', 'eloHistory',
-              'wins', 'draws', 'losses', 'whiteWins', 'blackWins', 'updatedAt'
-            ])
-          ) ||
-          (isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'plan', 'planExpiresAt', 'redeemedCodeId', 'updatedAt'
-            ]) &&
-            isValidId(incoming().redeemedCodeId) &&
-            exists(/databases/$(database)/documents/activationCodes/$(incoming().redeemedCodeId)) &&
-            get(/databases/$(database)/documents/activationCodes/$(incoming().redeemedCodeId)).data.used == false &&
-            get(/databases/$(database)/documents/activationCodes/$(incoming().redeemedCodeId)).data.plan == incoming().plan &&
-            getAfter(/databases/$(database)/documents/activationCodes/$(incoming().redeemedCodeId)).data.used == true &&
-            getAfter(/databases/$(database)/documents/activationCodes/$(incoming().redeemedCodeId)).data.usedBy == request.auth.uid
-          ) ||
-          (isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['banned', 'updatedAt']) && (
-              incoming().banned == true ||
-              (incoming().banned == false &&
-                getAfter(/databases/$(database)/documents/userPrivate/$(uid)).data.banned == false &&
-                getAfter(/databases/$(database)/documents/userPrivate/$(uid)).data.appealStatus == 'passed'
-              )
-            )
-          )
-        );
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.email == resource.data.email
+      );
 
       allow delete: if isAdmin();
     }
 
     // =========================================================================
-    // 2. USER PRIVATE (PII + Watchlist + Appeals)
+    // 2. CODIGOS_PROMO (Códigos de activación Nequi)
     // =========================================================================
-    match /userPrivate/{uid} {
-      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    match /codigos_promo/{codeId} {
+      allow get: if isSignedIn();
       allow list: if isAdmin();
 
-      allow create: if isValidId(uid) &&
-        isOwner(uid) &&
-        isValidUserPrivate(incoming()) &&
-        incoming().uid == uid &&
-        incoming().email == request.auth.token.email &&
-        incoming().suspiciousWinStreak == 0 &&
-        incoming().watchlistFlag == false &&
-        incoming().banned == false &&
-        incoming().appealStatus == 'none' &&
-        incoming().appealAttempts == 0 &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+      allow create: if isAdmin();
 
-      allow update: if isValidId(uid) &&
-        isValidUserPrivate(incoming()) &&
-        incoming().uid == existing().uid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() ||
-          (isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'suspiciousWinStreak', 'watchlistFlag', 'banned',
-              'appealStatus', 'appealAttempts', 'lastAppealAt', 'updatedAt'
-            ])
-          )
-        );
+      allow update: if isSignedIn() && (
+        isAdmin() || (
+          resource.data.usado == false &&
+          request.resource.data.usado == true &&
+          request.resource.data.usadoPor == request.auth.uid &&
+          request.resource.data.plan == resource.data.plan &&
+          request.resource.data.diasDuracion == resource.data.diasDuracion
+        )
+      );
 
       allow delete: if isAdmin();
     }
 
     // =========================================================================
-    // 3. ACTIVATION CODES (Admin-issued Nequi tokens)
-    // =========================================================================
-    match /activationCodes/{codeId} {
-      allow get: if isValidId(codeId) && (isVerifiedUser() || isAdmin());
-      allow list: if isAdmin();
-
-      allow create: if isValidId(codeId) &&
-        isAdmin() &&
-        isValidActivationCode(incoming()) &&
-        incoming().code == codeId &&
-        incoming().used == false &&
-        incoming().usedBy == '' &&
-        incoming().createdBy == request.auth.uid &&
-        incoming().createdAt == request.time;
-
-      allow update: if isValidId(codeId) &&
-        isValidActivationCode(incoming()) &&
-        incoming().code == existing().code &&
-        incoming().plan == existing().plan &&
-        incoming().durationDays == existing().durationDays &&
-        incoming().createdBy == existing().createdBy &&
-        incoming().createdAt == existing().createdAt && (
-          isAdmin() ||
-          (isVerifiedUser() &&
-            existing().used == false &&
-            incoming().used == true &&
-            incoming().usedBy == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedBy', 'usedAt']) &&
-            existsAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)) &&
-            getAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.redeemedCodeId == codeId &&
-            getAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.plan == existing().plan
-          )
-        );
-
-      allow delete: if isAdmin();
-    }
-
-    // =========================================================================
-    // 4. FRIENDSHIPS
+    // 3. FRIENDSHIPS
     // =========================================================================
     match /friendships/{pairId} {
-      allow get: if isValidId(pairId) && (isAdmin() || (isVerifiedUser() && request.auth.uid in existing().users));
-      allow list: if isAdmin() || (isVerifiedUser() && request.auth.uid in resource.data.users);
-
-      allow create: if isValidId(pairId) &&
-        isVerifiedUser() &&
-        isValidFriendship(incoming()) &&
-        incoming().id == pairId &&
-        incoming().requesterUid == request.auth.uid &&
-        incoming().status == 'pending' &&
-        exists(/databases/$(database)/documents/publicProfiles/$(incoming().recipientUid)) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-
-      allow update: if isValidId(pairId) &&
-        isValidFriendship(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().users == existing().users &&
-        incoming().requesterUid == existing().requesterUid &&
-        incoming().recipientUid == existing().recipientUid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() ||
-          (isVerifiedUser() &&
-            request.auth.uid == existing().recipientUid &&
-            existing().status == 'pending' &&
-            incoming().status in ['accepted', 'declined'] &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-          )
-        );
-
-      allow delete: if isValidId(pairId) && (isAdmin() || (isVerifiedUser() && request.auth.uid in existing().users));
+      allow get, list, create, update, delete: if isSignedIn();
     }
 
     // =========================================================================
-    // 5. LIVE ONLINE PVP MATCHES
+    // 4. PVP MATCHES
     // =========================================================================
     match /pvpMatches/{matchId} {
-      allow get: if isValidId(matchId) && isVerifiedUser();
-      allow list: if isAdmin() || (
-        isVerifiedUser() && (
-          resource.data.status == 'waiting' ||
-          resource.data.whiteUid == request.auth.uid ||
-          resource.data.blackUid == request.auth.uid ||
-          resource.data.invitedUid == request.auth.uid
-        )
-      );
-
-      allow create: if isValidId(matchId) &&
-        isVerifiedUser() &&
-        isValidPvpMatch(incoming()) &&
-        incoming().id == matchId &&
-        incoming().whiteUid == request.auth.uid &&
-        incoming().blackUid == '' &&
-        incoming().status == 'waiting' &&
-        incoming().winner == 'none' &&
-        exists(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.banned == false &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-
-      allow update: if isValidId(matchId) &&
-        isValidPvpMatch(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().code == existing().code &&
-        incoming().whiteUid == existing().whiteUid &&
-        incoming().mode == existing().mode &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() ||
-          (!(existing().status in ['finished', 'abandoned']) && (
-            (isVerifiedUser() &&
-              existing().status == 'waiting' &&
-              existing().blackUid == '' &&
-              existing().whiteUid != request.auth.uid &&
-              (existing().invitedUid == '' || existing().invitedUid == request.auth.uid) &&
-              incoming().blackUid == request.auth.uid &&
-              incoming().status == 'active' &&
-              get(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.banned == false &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'blackUid', 'blackName', 'blackElo', 'status', 'lastMoveAtMs', 'updatedAt'
-              ])
-            ) ||
-            (isVerifiedUser() &&
-              existing().status == 'active' &&
-              (request.auth.uid == existing().whiteUid || request.auth.uid == existing().blackUid) &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'fen', 'pgn', 'moves', 'turn', 'whiteTimeMs', 'blackTimeMs',
-                'lastMoveAtMs', 'drawOfferBy', 'quickReaction',
-                'status', 'winner', 'resultReason', 'updatedAt'
-              ])
-            ) ||
-            (isVerifiedUser() &&
-              existing().status == 'waiting' &&
-              existing().whiteUid == request.auth.uid &&
-              incoming().status == 'abandoned' &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resultReason', 'updatedAt'])
-            )
-          ))
-        );
-
-      allow delete: if isAdmin() || (
-        isVerifiedUser() &&
-        existing().status == 'waiting' &&
-        existing().whiteUid == request.auth.uid
-      );
+      allow get, list, create, update, delete: if isSignedIn();
     }
 
     // =========================================================================
-    // 6. CLOUD GAME HISTORY
+    // 5. GAME HISTORY
     // =========================================================================
     match /gameHistory/{gameId} {
-      allow get: if isValidId(gameId) && (
-        isAdmin() || (
-          isVerifiedUser() && (
-            existing().ownerUid == request.auth.uid ||
-            existing().whiteUid == request.auth.uid ||
-            existing().blackUid == request.auth.uid
-          )
-        )
-      );
-      allow list: if isAdmin() || (
-        isVerifiedUser() && resource.data.ownerUid == request.auth.uid
-      );
-
-      allow create: if isValidId(gameId) &&
-        isVerifiedUser() &&
-        isValidGameHistory(incoming()) &&
-        incoming().id == gameId &&
-        incoming().ownerUid == request.auth.uid &&
-        incoming().createdAt == request.time;
-
-      allow update: if isAdmin();
-      allow delete: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow get, list, create, update, delete: if isSignedIn();
     }
 
     // =========================================================================
-    // 7. ADMINS
+    // 6. ADMINS
     // =========================================================================
     match /admins/{uid} {
-      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow get: if isSignedIn();
       allow list, create, update, delete: if isAdmin();
     }
   }
