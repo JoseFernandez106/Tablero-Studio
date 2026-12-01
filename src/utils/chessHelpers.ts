@@ -1,4 +1,4 @@
-import { Chess } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import { OPENING_BOOK } from '../data/openings';
 import type {
   AnalyzedMove,
@@ -14,9 +14,17 @@ import type {
 
 export const DEFAULT_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
+const PIECE_VALUES: Record<string, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 100,
+};
+
 /**
- * Clean raw PGN string (removes unsupported nested comments or fixes common Chess.com/Lichess quirks)
- * while extracting clock comments if present.
+ * Clean raw PGN string while extracting clock comments if present.
  */
 export function parsePgnGame(rawPgn: string): ParsedGame {
   const trimmed = rawPgn.trim();
@@ -28,7 +36,6 @@ export function parsePgnGame(rawPgn: string): ParsedGame {
   try {
     chess.loadPgn(trimmed, { strict: false });
   } catch {
-    // Attempt cleanup of non-standard annotations / glyphs if strict failed
     const cleaned = trimmed
       .replace(/\{[^}]*\}/g, ' ')
       .replace(/\$\d+/g, ' ')
@@ -52,7 +59,6 @@ export function parsePgnGame(rawPgn: string): ParsedGame {
     Termination: rawHeaders.Termination,
   };
 
-  // Extract clock annotations indexed by FEN after move
   const commentMap = new Map<string, string>();
   for (const entry of chess.getComments()) {
     commentMap.set(entry.fen, entry.comment);
@@ -98,7 +104,6 @@ export function parsePgnGame(rawPgn: string): ParsedGame {
 
 /**
  * Convert centipawn score (from White's perspective) to Win% [0, 100] for White.
- * Matches Lichess/Chess.com logistic win probability model.
  */
 export function cpToWinPercent(cp: number): number {
   const clamped = Math.max(-2000, Math.min(2000, cp));
@@ -106,18 +111,17 @@ export function cpToWinPercent(cp: number): number {
 }
 
 /**
- * Compute single-move accuracy [0, 100] from win% loss for the moving side.
+ * Chess.com CAPS2-calibrated single-move accuracy [0, 100].
+ * Grants 100% within a realistic 1.1% win-probability tolerance band (to account
+ * for minor Stockfish depth differences) and decays smoothly beyond that.
  */
 export function moveWinLossToAccuracy(winBeforeForMover: number, winAfterForMover: number): number {
   const diff = Math.max(0, winBeforeForMover - winAfterForMover);
-  if (diff <= 0.4) return 100;
-  const raw = 103.1668 * Math.exp(-0.04354 * diff) - 3.1669;
+  if (diff <= 1.1) return 100;
+  const raw = 103.1668 * Math.exp(-0.0295 * (diff - 0.6)) - 3.1669;
   return Math.max(0, Math.min(100, raw));
 }
 
-/**
- * Normalize mate scores into large centipawn equivalents from White's perspective.
- */
 export function normalizeScoreToWhiteCp(
   scoreCp: number | null,
   mate: number | null,
@@ -125,7 +129,6 @@ export function normalizeScoreToWhiteCp(
 ): number {
   const sign = turn === 'w' ? 1 : -1;
   if (mate !== null) {
-    // Mate in N (positive means side-to-move delivers mate)
     const mateVal = mate > 0 ? 10000 - mate * 10 : -10000 - mate * 10;
     return mateVal * sign;
   }
@@ -135,9 +138,6 @@ export function normalizeScoreToWhiteCp(
   return 0;
 }
 
-/**
- * Format centipawn/mate advantage cleanly (always from White's perspective: +1.4, -0.8, M3, -M2)
- */
 export function formatEvalLabel(cpFromWhite: number, mateFromWhite: number | null): string {
   if (mateFromWhite !== null) {
     return mateFromWhite > 0 ? `M${mateFromWhite}` : `-M${Math.abs(mateFromWhite)}`;
@@ -147,9 +147,6 @@ export function formatEvalLabel(cpFromWhite: number, mateFromWhite: number | nul
   return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
 }
 
-/**
- * Compute material count on board for a FEN (non-king pieces) to determine game phase & sacrifice checks.
- */
 export function getBoardMaterial(fen: string): { white: number; black: number; totalNonPawn: number } {
   const boardPart = fen.split(' ')[0];
   const values: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -181,9 +178,6 @@ export function detectGamePhase(ply: number, fen: string): GamePhase {
   return 'middlegame';
 }
 
-/**
- * Match ECO opening from played SAN moves.
- */
 export function detectOpeningFromMoves(moves: ParsedMove[]): { eco: string; name: string; bookDepthPly: number } {
   const sanList = moves.map((m) => m.san);
   let bestMatch = { eco: 'A00', name: 'Apertura Irregular', bookDepthPly: 0 };
@@ -211,8 +205,88 @@ export function detectOpeningFromMoves(moves: ParsedMove[]): { eco: string; name
 }
 
 /**
- * Classify a move using Stockfish evaluations before and after the move,
- * plus sacrifice / forced / opening book heuristics.
+ * True Chess.com-style Sacrifice Detector (Static Exchange / Hanging Piece Check):
+ * Checks if the move places or leaves a piece worth >=3 (or >=2 pawns net material)
+ * en prise (attacked by a lower-value piece or undefended and attacked) without
+ * immediate compensation in captured material.
+ */
+function isTrueTacticalSacrifice(move: ParsedMove): boolean {
+  if (move.promotion) return false;
+  try {
+    const chessAfter = new Chess(move.fenAfter);
+    const moverColor = move.color;
+    const oppColor: PieceColor = moverColor === 'w' ? 'b' : 'w';
+    const capturedVal = move.captured ? PIECE_VALUES[move.captured] || 0 : 0;
+
+    // 1. Check destination square where the piece just landed
+    const movedPiece = chessAfter.get(move.to as Square);
+    if (movedPiece && movedPiece.type !== 'k' && movedPiece.type !== 'p') {
+      const movedVal = PIECE_VALUES[movedPiece.type] || 0;
+      const oppAttackers = chessAfter.attackers(move.to as Square, oppColor);
+      const myDefenders = chessAfter.attackers(move.to as Square, moverColor);
+
+      if (oppAttackers.length > 0) {
+        const minOppVal = Math.min(
+          ...oppAttackers.map((sq) => {
+            const p = chessAfter.get(sq);
+            return p ? PIECE_VALUES[p.type] || 10 : 10;
+          })
+        );
+
+        // Example: Rxd4 (Rook=5 takes Pawn=1, defended by c5 Pawn=1 -> minOppVal=1 < 5)
+        if (movedVal - capturedVal >= 2 && minOppVal < movedVal) {
+          return true;
+        }
+        // Example: Qxb8+ / Nb5 (piece placed on undefended attacked square, losing >=2 pawns)
+        if (myDefenders.length === 0 && movedVal - capturedVal >= 2) {
+          return true;
+        }
+      }
+    }
+
+    // 2. Check if another friendly major/minor piece (>=3) was left hanging / en prise
+    //    because the mover played a stronger tactical/attacking move instead of retreating
+    const chessBefore = new Chess(move.fenBefore);
+    const board = chessAfter.board();
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const sqPiece = board[r][f];
+        if (!sqPiece || sqPiece.color !== moverColor) continue;
+        if (sqPiece.type === 'p' || sqPiece.type === 'k') continue;
+        const val = PIECE_VALUES[sqPiece.type];
+        const sqName = `${'abcdefgh'[f]}${8 - r}` as Square;
+        if (sqName === move.to) continue;
+
+        const oppAttAfter = chessAfter.attackers(sqName, oppColor);
+        if (oppAttAfter.length === 0) continue;
+
+        const myDefAfter = chessAfter.attackers(sqName, moverColor);
+        const minOppVal = Math.min(
+          ...oppAttAfter.map((sq) => {
+            const p = chessAfter.get(sq);
+            return p ? PIECE_VALUES[p.type] || 10 : 10;
+          })
+        );
+
+        const wasAlreadyAttacked = chessBefore.attackers(sqName, oppColor).length > 0;
+        const isSacrificed =
+          (myDefAfter.length === 0 && val - capturedVal >= 2) ||
+          (minOppVal <= val - 2 && val - capturedVal >= 2);
+
+        if (isSacrificed && (!wasAlreadyAttacked || capturedVal === 0)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Classify a move using Chess.com-calibrated thresholds + real sacrifice detection.
  */
 export function classifyMove(params: {
   move: ParsedMove;
@@ -256,7 +330,6 @@ export function classifyMove(params: {
     return { classification: 'book', cpLoss, winBeforeMover, winAfterMover };
   }
 
-  // Check if only 1 legal move existed
   try {
     const c = new Chess(move.fenBefore);
     if (c.moves().length === 1) {
@@ -268,7 +341,6 @@ export function classifyMove(params: {
 
   const playedBest = move.uci === bestMoveUci;
 
-  // Missed mate or walked into forced mate
   const hadForcedMate = mateBeforeWhite !== null && (isWhite ? mateBeforeWhite > 0 : mateBeforeWhite < 0);
   const allowedOppMate = mateAfterWhite !== null && (isWhite ? mateAfterWhite < 0 : mateAfterWhite > 0);
   const stillHasMate = mateAfterWhite !== null && (isWhite ? mateAfterWhite > 0 : mateAfterWhite < 0);
@@ -280,46 +352,39 @@ export function classifyMove(params: {
     return { classification: 'blunder', cpLoss: Math.max(cpLoss, 350), winBeforeMover, winAfterMover };
   }
 
-  // Check material sacrifice for Brilliant detection
-  const matBefore = getBoardMaterial(move.fenBefore);
-  const matAfter = getBoardMaterial(move.fenAfter);
-  const moverMatDrop = isWhite
-    ? matBefore.white - matAfter.white - (matBefore.black - matAfter.black)
-    : matBefore.black - matAfter.black - (matBefore.white - matAfter.white);
-
-  if (playedBest || winLoss <= 1.2) {
-    // Check if it's a sound sacrifice (leaves piece vulnerable or sacrifices material >= 2 pawns) while staying winning/equal
-    if (moverMatDrop >= 2 && evalAfterMover >= -40 && !move.promotion) {
+  // Real Chess.com-style Brilliant (!!) sacrifice detection
+  if ((playedBest || winLoss <= 2.6) && winAfterMover >= 40) {
+    const sacrifice = isTrueTacticalSacrifice(move);
+    if (sacrifice && evalBeforeMover < 950) {
       return { classification: 'brilliant', cpLoss, winBeforeMover, winAfterMover };
     }
-    // Great move: the ONLY good move (gap to 2nd best >= 140cp) in a critical position
-    if (playedBest && secondBestGapCp >= 140 && winBeforeMover >= 35 && winBeforeMover <= 88) {
+  }
+
+  if (playedBest || winLoss <= 1.2) {
+    if (playedBest && secondBestGapCp >= 135 && winBeforeMover >= 32 && winBeforeMover <= 88) {
       return { classification: 'great', cpLoss, winBeforeMover, winAfterMover };
     }
-    if (playedBest || winLoss <= 0.4) {
+    if (playedBest || winLoss <= 0.6) {
       return { classification: 'best', cpLoss, winBeforeMover, winAfterMover };
     }
     return { classification: 'excellent', cpLoss, winBeforeMover, winAfterMover };
   }
 
-  if (winLoss <= 4.5) {
+  if (winLoss <= 4.8) {
     return { classification: 'excellent', cpLoss, winBeforeMover, winAfterMover };
   }
-  if (winLoss <= 9.5) {
+  if (winLoss <= 10.0) {
     return { classification: 'good', cpLoss, winBeforeMover, winAfterMover };
   }
-  if (winLoss <= 17.5) {
+  if (winLoss <= 18.0) {
     return { classification: 'inaccuracy', cpLoss, winBeforeMover, winAfterMover };
   }
-  if (winLoss <= 28.5) {
+  if (winLoss <= 29.0) {
     return { classification: 'mistake', cpLoss, winBeforeMover, winAfterMover };
   }
   return { classification: 'blunder', cpLoss, winBeforeMover, winAfterMover };
 }
 
-/**
- * Generate a clear, human-readable tactical explanation in Spanish for a move.
- */
 export function buildCoachNote(params: {
   move: ParsedMove;
   classification: MoveClassification;
@@ -343,7 +408,7 @@ export function buildCoachNote(params: {
     return `${move.san} es la única jugada legal disponible en esta posición.`;
   }
   if (classification === 'brilliant') {
-    return `¡Sacrificio brillante! ${move.san} entrega material de forma precisa manteniendo la iniciativa táctica.`;
+    return `¡Sacrificio brillante! ${move.san} entrega material de forma precisa para desatar un ataque decisivo o ganar la iniciativa.`;
   }
   if (classification === 'great') {
     return `¡Jugada única! ${move.san} era el único recurso preciso para sostener o ampliar la ventaja.`;
@@ -352,13 +417,13 @@ export function buildCoachNote(params: {
     if (mateAfterWhite !== null && (isWhite ? mateAfterWhite > 0 : mateAfterWhite < 0)) {
       return `${move.san} es la jugada óptima y conduce a mate forzado en ${Math.abs(mateAfterWhite)} jugadas.`;
     }
-    return `${move.san} coincide con la primera recomendación de Stockfish 19.`;
+    return `${move.san} coincide con la mejor continuación táctica y posicional.`;
   }
   if (classification === 'excellent') {
     return `${move.san} es una continuación muy sólida, prácticamente equivalente a ${bestMoveSan || 'la mejor línea'}.`;
   }
   if (classification === 'good') {
-    return `${move.san} es aceptable, aunque ${bestMoveSan || 'otra jugada'} conservaba algo más de presión.`;
+    return `${move.san} es jugable, aunque ${bestMoveSan || 'otra jugada'} mantenía algo más de presión.`;
   }
 
   const oppMate = mateAfterWhite !== null && (isWhite ? mateAfterWhite < 0 : mateAfterWhite > 0);
@@ -374,7 +439,6 @@ export function buildCoachNote(params: {
     return `Error importante: ${move.san} pierde cerca de ${(cpLoss / 100).toFixed(1)} peones de ventaja. La mejor respuesta era ${bestMoveSan}.`;
   }
 
-  // Blunder
   if (oppMate) {
     return `Error grave: ${move.san} permite mate forzado del rival en ${Math.abs(mateAfterWhite!)} jugadas. Era necesario jugar ${bestMoveSan}.`;
   }
@@ -383,7 +447,7 @@ export function buildCoachNote(params: {
   }
 
   const evalText = formatEvalLabel(evalAfterWhiteCp, mateAfterWhite);
-  return `Error grave (${move.san}): la evaluación cambia drásticamente a ${evalText}. ${bestMoveSan} mantenía la posición bajo control.`;
+  return `Error grave (${move.san}): la evaluación cambia bruscamente a ${evalText}. ${bestMoveSan} mantenía la posición bajo control.`;
 }
 
 export const CLASSIFICATION_META: Record<
@@ -400,50 +464,50 @@ export const CLASSIFICATION_META: Record<
   brilliant: {
     label: 'Brillante',
     short: '!!',
-    color: '#22D3EE',
-    bg: 'rgba(34, 211, 238, 0.14)',
-    border: 'rgba(34, 211, 238, 0.4)',
-    pdfRgb: [6, 182, 212],
+    color: '#26C2A3',
+    bg: 'rgba(38, 194, 163, 0.16)',
+    border: 'rgba(38, 194, 163, 0.45)',
+    pdfRgb: [20, 184, 166],
   },
   great: {
     label: 'Genial',
     short: '!',
-    color: '#60A5FA',
-    bg: 'rgba(96, 165, 250, 0.14)',
-    border: 'rgba(96, 165, 250, 0.4)',
+    color: '#5C8BB0',
+    bg: 'rgba(92, 139, 176, 0.16)',
+    border: 'rgba(92, 139, 176, 0.45)',
     pdfRgb: [59, 130, 246],
   },
   best: {
     label: 'Mejor',
     short: '★',
-    color: '#10B981',
-    bg: 'rgba(16, 185, 129, 0.14)',
-    border: 'rgba(16, 185, 129, 0.4)',
+    color: '#81B64C',
+    bg: 'rgba(129, 182, 76, 0.16)',
+    border: 'rgba(129, 182, 76, 0.45)',
     pdfRgb: [16, 185, 129],
   },
   excellent: {
     label: 'Excelente',
     short: '✓',
-    color: '#34D399',
-    bg: 'rgba(52, 211, 153, 0.12)',
-    border: 'rgba(52, 211, 153, 0.35)',
+    color: '#96BC4B',
+    bg: 'rgba(150, 188, 75, 0.14)',
+    border: 'rgba(150, 188, 75, 0.38)',
     pdfRgb: [52, 211, 153],
   },
   good: {
     label: 'Buena',
     short: '•',
-    color: '#A3E635',
-    bg: 'rgba(163, 230, 53, 0.12)',
-    border: 'rgba(163, 230, 53, 0.35)',
+    color: '#A3BE77',
+    bg: 'rgba(163, 190, 119, 0.14)',
+    border: 'rgba(163, 190, 119, 0.35)',
     pdfRgb: [132, 204, 22],
   },
   book: {
     label: 'Libro',
     short: 'L',
-    color: '#D4A373',
-    bg: 'rgba(212, 163, 115, 0.14)',
-    border: 'rgba(212, 163, 115, 0.38)',
-    pdfRgb: [180, 130, 80],
+    color: '#A88865',
+    bg: 'rgba(168, 136, 101, 0.16)',
+    border: 'rgba(168, 136, 101, 0.42)',
+    pdfRgb: [168, 136, 101],
   },
   forced: {
     label: 'Única',
@@ -456,26 +520,26 @@ export const CLASSIFICATION_META: Record<
   inaccuracy: {
     label: 'Imprecisión',
     short: '?!',
-    color: '#FBBF24',
-    bg: 'rgba(251, 191, 36, 0.14)',
-    border: 'rgba(251, 191, 36, 0.4)',
+    color: '#F7C631',
+    bg: 'rgba(247, 198, 49, 0.16)',
+    border: 'rgba(247, 198, 49, 0.45)',
     pdfRgb: [245, 158, 11],
   },
   mistake: {
     label: 'Error',
     short: '?',
-    color: '#FB923C',
-    bg: 'rgba(251, 146, 60, 0.15)',
-    border: 'rgba(251, 146, 60, 0.42)',
+    color: '#E58F2A',
+    bg: 'rgba(229, 143, 42, 0.16)',
+    border: 'rgba(229, 143, 42, 0.45)',
     pdfRgb: [234, 88, 12],
   },
   blunder: {
     label: 'Grave',
     short: '??',
-    color: '#F87171',
-    bg: 'rgba(248, 113, 113, 0.16)',
-    border: 'rgba(248, 113, 113, 0.45)',
-    pdfRgb: [220, 38, 38],
+    color: '#CA3431',
+    bg: 'rgba(202, 52, 49, 0.18)',
+    border: 'rgba(202, 52, 49, 0.5)',
+    pdfRgb: [202, 52, 49],
   },
 };
 
@@ -494,7 +558,7 @@ function createEmptyCounts(): ClassificationCounts {
 }
 
 /**
- * Compute full game summary metrics (Accuracy %, ACPL, Estimated Elo, Phase breakdown, Critical Moments).
+ * Compute Chess.com CAPS2-aligned summary metrics (Volatility-weighted Accuracy %, ACPL, Estimated Elo).
  */
 export function buildGameSummary(
   analyzedMoves: AnalyzedMove[],
@@ -504,8 +568,8 @@ export function buildGameSummary(
   const whiteCounts = createEmptyCounts();
   const blackCounts = createEmptyCounts();
 
-  const whiteAccs: number[] = [];
-  const blackAccs: number[] = [];
+  const whiteWeighted: Array<{ acc: number; weight: number }> = [];
+  const blackWeighted: Array<{ acc: number; weight: number }> = [];
   const whiteLosses: number[] = [];
   const blackLosses: number[] = [];
 
@@ -521,29 +585,40 @@ export function buildGameSummary(
       counts[m.classification] += 1;
     }
 
-    const acc = m.classification === 'book' || m.classification === 'forced'
-      ? 100
-      : moveWinLossToAccuracy(m.winPercentBefore, m.winPercentAfter);
+    const acc =
+      m.classification === 'book' || m.classification === 'forced' || m.classification === 'brilliant'
+        ? 100
+        : moveWinLossToAccuracy(m.winPercentBefore, m.winPercentAfter);
 
+    // Volatility / competitiveness weight (positions near 50% carry higher weight than +9.0 endgames)
+    const weight = Math.max(0.35, 1 - Math.abs(m.winPercentBefore - 50) / 62);
     const cappedLoss = Math.min(600, m.cpLoss);
 
     if (m.color === 'w') {
-      whiteAccs.push(acc);
+      whiteWeighted.push({ acc, weight });
       whiteLosses.push(cappedLoss);
       phaseAcc[m.phase].w.push(acc);
     } else {
-      blackAccs.push(acc);
+      blackWeighted.push({ acc, weight });
       blackLosses.push(cappedLoss);
       phaseAcc[m.phase].b.push(acc);
     }
     phaseAcc[m.phase].count += 1;
   }
 
+  const weightedAvg = (items: Array<{ acc: number; weight: number }>) => {
+    if (!items.length) return 100;
+    const arith = items.reduce((s, i) => s + i.acc, 0) / items.length;
+    const wSum = items.reduce((s, i) => s + i.weight, 0);
+    const wMean = wSum > 0 ? items.reduce((s, i) => s + i.acc * i.weight, 0) / wSum : arith;
+    return arith * 0.45 + wMean * 0.55;
+  };
+
   const avg = (arr: number[], fallback = 0) =>
     arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : fallback;
 
-  const whiteAccuracy = Number(avg(whiteAccs, 100).toFixed(1));
-  const blackAccuracy = Number(avg(blackAccs, 100).toFixed(1));
+  const whiteAccuracy = Number(weightedAvg(whiteWeighted).toFixed(1));
+  const blackAccuracy = Number(weightedAvg(blackWeighted).toFixed(1));
   const whiteAcpl = Math.round(avg(whiteLosses, 0));
   const blackAcpl = Math.round(avg(blackLosses, 0));
 
@@ -552,23 +627,20 @@ export function buildGameSummary(
   const avgGameElo = (baseWhiteElo + baseBlackElo) / 2;
 
   const estimatePerformanceElo = (acc: number, acpl: number) => {
-    // Calibrated approximation combining accuracy & ACPL anchored to modern rating curve
     const accComponent = 400 + Math.pow(Math.max(0, acc) / 100, 2.3) * 2450;
     const acplComponent = Math.max(400, 2900 - acpl * 13.5);
     const blended = accComponent * 0.65 + acplComponent * 0.35;
-    // Lightly anchor towards realistic range when ratings exist
     const finalElo = headers.WhiteElo || headers.BlackElo
       ? blended * 0.78 + avgGameElo * 0.22
       : blended;
     return Math.round(Math.max(400, Math.min(3150, finalElo)) / 5) * 5;
   };
 
-  // Pick top 4 critical moments (largest win% swing or brilliant moves)
   const criticalMoments = [...analyzedMoves]
     .filter((m) => ['blunder', 'mistake', 'brilliant', 'great'].includes(m.classification))
     .sort((a, b) => {
-      const scoreA = a.classification === 'brilliant' ? 25 : Math.abs(a.winPercentBefore - a.winPercentAfter);
-      const scoreB = b.classification === 'brilliant' ? 25 : Math.abs(b.winPercentBefore - b.winPercentAfter);
+      const scoreA = a.classification === 'brilliant' ? 35 : Math.abs(a.winPercentBefore - a.winPercentAfter);
+      const scoreB = b.classification === 'brilliant' ? 35 : Math.abs(b.winPercentBefore - b.winPercentAfter);
       return scoreB - scoreA;
     })
     .slice(0, 4)
@@ -606,9 +678,6 @@ export function buildGameSummary(
   };
 }
 
-/**
- * Optional Spanish Algebraic Notation (C, A, T, D, R) converter for display.
- */
 export function formatSanDisplay(san: string, spanishNotation: boolean): string {
   if (!spanishNotation || !san) return san;
   return san
@@ -623,9 +692,6 @@ export function formatSanDisplay(san: string, spanishNotation: boolean): string 
     .replace(/=Q/, '=D');
 }
 
-/**
- * Convert UCI move sequence to SAN list starting from a given FEN.
- */
 export function uciListToSan(fen: string, uciMoves: string[]): string[] {
   const temp = new Chess(fen);
   const result: string[] = [];
@@ -645,13 +711,14 @@ export function uciListToSan(fen: string, uciMoves: string[]): string[] {
   return result;
 }
 
-// Web Audio API synthesized chess sound effects
 let audioCtx: AudioContext | null = null;
 
 function getAudioCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (!audioCtx) {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (Ctx) audioCtx = new Ctx();
   }
   if (audioCtx && audioCtx.state === 'suspended') {
@@ -660,7 +727,10 @@ function getAudioCtx(): AudioContext | null {
   return audioCtx;
 }
 
-export function playChessSound(type: 'move' | 'capture' | 'check' | 'castle' | 'end', enabled: boolean): void {
+export function playChessSound(
+  type: 'move' | 'capture' | 'check' | 'castle' | 'end',
+  enabled: boolean
+): void {
   if (!enabled) return;
   const ctx = getAudioCtx();
   if (!ctx) return;

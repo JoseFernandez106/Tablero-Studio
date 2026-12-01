@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Compass, Download, LayoutGrid, Users } from 'lucide-react';
+import { Compass, Download, LayoutGrid, Swords, Users } from 'lucide-react';
+import { BotArenaView } from './components/BotArenaView';
 import { OpeningExplorerView } from './components/OpeningExplorerView';
 import { PgnAnalyzerView } from './components/PgnAnalyzerView';
 import { PlayerLookupView } from './components/PlayerLookupView';
@@ -13,7 +14,7 @@ import {
 } from './utils/chessHelpers';
 import { exportGameAnalysisToPdf } from './utils/pdfExporter';
 
-type WorkspaceView = 'analyzer' | 'players' | 'explorer';
+type WorkspaceView = 'analyzer' | 'bots' | 'players' | 'explorer';
 
 const NAV_ITEMS: Array<{
   id: WorkspaceView;
@@ -26,6 +27,12 @@ const NAV_ITEMS: Array<{
     desktopLabel: 'Analizador PGN',
     mobileLabel: 'Analizador',
     icon: LayoutGrid,
+  },
+  {
+    id: 'bots',
+    desktopLabel: 'Duelo & Entrenador',
+    mobileLabel: 'Bots',
+    icon: Swords,
   },
   {
     id: 'players',
@@ -206,6 +213,14 @@ export default function App() {
           />
         )}
 
+        {activeView === 'bots' && (
+          <BotArenaView
+            onSendGameToAnalyzer={(pgn, playedAsBlack) => {
+              handleLoadPgn(pgn, false, playedAsBlack);
+            }}
+          />
+        )}
+
         {activeView === 'players' && (
           <PlayerLookupView
             onSelectGame={(pgn, _player, playedAsBlack) => {
@@ -230,7 +245,7 @@ export default function App() {
         aria-label="Navegación móvil"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0E131B]/95 backdrop-blur-md border-t border-white/10 pb-safe"
       >
-        <div className="grid grid-cols-3 h-15">
+        <div className="grid grid-cols-4 h-15">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeView === item.id;

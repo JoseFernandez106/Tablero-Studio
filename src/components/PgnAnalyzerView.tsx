@@ -44,6 +44,7 @@ import {
   playChessSound,
 } from '../utils/chessHelpers';
 import { ChessBoard, type BoardArrow } from './ChessBoard';
+import { ClassificationBadge } from './ClassificationBadge';
 import { EvalBar } from './EvalBar';
 import { EvalChart } from './EvalChart';
 
@@ -668,7 +669,6 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
           {parsedGame.moves.map((m, i) => {
             const ana = effectiveAnalyzed[i];
             const isCurrent = currentPly === m.ply && explorationStack.length === 0;
-            const meta = ana ? CLASSIFICATION_META[ana.classification] : null;
             return (
               <button
                 key={m.ply}
@@ -678,7 +678,7 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                   setAutoPlay(false);
                   goToPly(m.ply);
                 }}
-                className={`min-h-[36px] px-2.5 rounded text-xs font-mono shrink-0 flex items-center gap-1 transition-colors ${
+                className={`min-h-[36px] px-2.5 rounded text-xs font-mono shrink-0 flex items-center gap-1.5 transition-colors ${
                   isCurrent
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold'
                     : 'text-slate-300 hover:bg-white/5'
@@ -686,14 +686,7 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
               >
                 {m.color === 'w' && <span className="text-slate-500">{m.moveNumber}.</span>}
                 <span>{formatSanDisplay(m.san, spanishNotation)}</span>
-                {meta && (
-                  <span
-                    className="w-3.5 h-3.5 rounded-full text-[8px] font-bold text-slate-950 flex items-center justify-center"
-                    style={{ backgroundColor: meta.color }}
-                  >
-                    {meta.short}
-                  </span>
-                )}
+                {ana && <ClassificationBadge classification={ana.classification} size="xs" />}
               </button>
             );
           })}
@@ -1016,13 +1009,13 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
               <div className="p-3.5 rounded-lg bg-[#0E131B] border border-white/[0.08] space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
+                    <ClassificationBadge classification={activeAnalyzedMove.classification} size="md" />
                     <span
-                      className="px-2 py-0.5 rounded text-xs font-bold text-slate-950"
+                      className="text-xs font-bold"
                       style={{
-                        backgroundColor: CLASSIFICATION_META[activeAnalyzedMove.classification].color,
+                        color: CLASSIFICATION_META[activeAnalyzedMove.classification].color,
                       }}
                     >
-                      {CLASSIFICATION_META[activeAnalyzedMove.classification].short}{' '}
                       {CLASSIFICATION_META[activeAnalyzedMove.classification].label}
                     </span>
                     <span className="font-mono text-sm font-semibold text-slate-100">
@@ -1136,13 +1129,8 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                           key={key}
                           className="grid grid-cols-12 items-center px-3 py-1.5 hover:bg-white/[0.02]"
                         >
-                          <div className="col-span-6 flex items-center gap-2">
-                            <span
-                              className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-slate-950 shrink-0"
-                              style={{ backgroundColor: meta.color }}
-                            >
-                              {meta.short}
-                            </span>
+                          <div className="col-span-6 flex items-center gap-2.5">
+                            <ClassificationBadge classification={key} size="sm" showTooltip={false} />
                             <span className="text-slate-200">{meta.label}</span>
                           </div>
                           <div className="col-span-3 text-right font-mono tabular-nums text-slate-200">
@@ -1212,7 +1200,6 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                 ) => {
                   if (!m) return <div className="col-span-5" />;
                   const isCurrent = currentPly === m.ply && explorationStack.length === 0;
-                  const meta = ana ? CLASSIFICATION_META[ana.classification] : null;
 
                   return (
                     <button
@@ -1228,15 +1215,7 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                       }`}
                     >
                       <span className="flex items-center gap-1.5 min-w-0">
-                        {meta && (
-                          <span
-                            className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-slate-950 shrink-0"
-                            style={{ backgroundColor: meta.color }}
-                            title={meta.label}
-                          >
-                            {meta.short}
-                          </span>
-                        )}
+                        {ana && <ClassificationBadge classification={ana.classification} size="xs" />}
                         <span className="font-mono truncate">
                           {formatSanDisplay(m.san, spanishNotation)}
                         </span>

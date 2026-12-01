@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { BoardTheme, MoveClassification } from '../types/chess';
-import { CLASSIFICATION_META } from '../utils/chessHelpers';
 import { ChessPiece } from './ChessPieces';
+import { ClassificationBadge } from './ClassificationBadge';
 
 export interface BoardArrow {
   from: string;
@@ -204,11 +204,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               const isCaptureTarget = legalTargets.get(sqName) === true;
 
               const showBadge =
-                classification &&
+                Boolean(classification) &&
                 lastMove?.to === sqName &&
                 classification !== 'forced';
-
-              const badgeMeta = showBadge ? CLASSIFICATION_META[classification] : null;
 
               const squareBg = isLight
                 ? `linear-gradient(135deg, ${palette.light} 0%, ${palette.light}f2 100%)`
@@ -313,13 +311,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   )}
 
                   {/* Move Classification Badge */}
-                  {badgeMeta && (
-                    <div
-                      className="absolute top-0.5 right-0.5 z-30 w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center text-[9px] sm:text-[10px] font-bold text-slate-950 shadow-md border border-slate-950/50 pointer-events-none"
-                      style={{ backgroundColor: badgeMeta.color }}
-                      title={badgeMeta.label}
-                    >
-                      {badgeMeta.short}
+                  {showBadge && classification && (
+                    <div className="absolute top-0.5 right-0.5 z-30 pointer-events-none">
+                      <ClassificationBadge classification={classification} size="sm" />
                     </div>
                   )}
                 </div>
