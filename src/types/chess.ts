@@ -16,6 +16,48 @@ export type GamePhase = 'opening' | 'middlegame' | 'endgame';
 
 export type BoardTheme = 'emerald' | 'walnut' | 'graphite' | 'slate';
 
+export type PieceStyle = 'classic' | 'wood' | 'modern';
+
+export type TimeControlId = 'none' | '1+0' | '3+2' | '10+0';
+
+export type BotMood =
+  | 'calm'
+  | 'happy'
+  | 'impressed'
+  | 'intense'
+  | 'concerned'
+  | 'confident';
+
+export interface UserPreferences {
+  boardTheme: BoardTheme;
+  pieceStyle: PieceStyle;
+  spanishNotation: boolean;
+  soundEnabled: boolean;
+  hapticsEnabled: boolean;
+  analysisDepth: number;
+}
+
+export interface LegendMedalStats {
+  wins: number;
+  draws: number;
+  losses: number;
+}
+
+export interface SavedGameRecord {
+  id: string;
+  title: string;
+  white: string;
+  black: string;
+  result: string;
+  pgn: string;
+  dateIso: string;
+  source: 'bot' | 'local2p' | 'analyzer';
+  eco?: string;
+  openingName?: string;
+  whiteAccuracy?: number;
+  blackAccuracy?: number;
+}
+
 export interface EngineLine {
   multipv: number;
   depth: number;

@@ -171,6 +171,42 @@ export function getBoardMaterial(fen: string): { white: number; black: number; t
   return { white, black, totalNonPawn };
 }
 
+export function getCapturedPieces(fen: string): {
+  capturedByWhite: Array<'q' | 'r' | 'b' | 'n' | 'p'>;
+  capturedByBlack: Array<'q' | 'r' | 'b' | 'n' | 'p'>;
+} {
+  const initial: Record<'q' | 'r' | 'b' | 'n' | 'p', number> = {
+    q: 1,
+    r: 2,
+    b: 2,
+    n: 2,
+    p: 8,
+  };
+  const currentW: Record<'q' | 'r' | 'b' | 'n' | 'p', number> = { q: 0, r: 0, b: 0, n: 0, p: 0 };
+  const currentB: Record<'q' | 'r' | 'b' | 'n' | 'p', number> = { q: 0, r: 0, b: 0, n: 0, p: 0 };
+
+  const boardPart = fen.split(' ')[0];
+  for (const ch of boardPart) {
+    const lower = ch.toLowerCase() as 'q' | 'r' | 'b' | 'n' | 'p';
+    if (!(lower in initial)) continue;
+    if (ch === ch.toUpperCase()) currentW[lower] += 1;
+    else currentB[lower] += 1;
+  }
+
+  const order: Array<'q' | 'r' | 'b' | 'n' | 'p'> = ['q', 'r', 'b', 'n', 'p'];
+  const capturedByWhite: Array<'q' | 'r' | 'b' | 'n' | 'p'> = [];
+  const capturedByBlack: Array<'q' | 'r' | 'b' | 'n' | 'p'> = [];
+
+  for (const p of order) {
+    const missingB = Math.max(0, initial[p] - currentB[p]);
+    const missingW = Math.max(0, initial[p] - currentW[p]);
+    for (let i = 0; i < missingB; i++) capturedByWhite.push(p);
+    for (let i = 0; i < missingW; i++) capturedByBlack.push(p);
+  }
+
+  return { capturedByWhite, capturedByBlack };
+}
+
 export function detectGamePhase(ply: number, fen: string): GamePhase {
   const { totalNonPawn } = getBoardMaterial(fen);
   if (totalNonPawn <= 24) return 'endgame';
@@ -410,56 +446,55 @@ export function buildCoachNote(params: {
   const isWhite = move.color === 'w';
   const sideLabel = isWhite ? 'Las blancas' : 'Las negras';
   const refSnippet = refutationSan && refutationSan.length > 0 ? refutationSan.slice(0, 3).join(' ') : '';
-
-  if (classification === 'book') {
-    return openingName
-      ? `${move.san} forma parte de la teoría principal (${openingName}).`
-      : `${move.san} es una jugada teórica estándar de apertura.`;
-  }
-  if (classification === 'forced') {
-    return `${move.san} es la única jugada legal disponible en esta posición.`;
-  }
-  if (classification === 'brilliant') {
-    return `¡Sacrificio brillante! ${move.san} entrega material de forma precisa para desatar un ataque decisivo o ganar la iniciativa.`;
-  }
-  if (classification === 'great') {
-    return `¡Jugada única! ${move.san} era el único recurso preciso para sostener o ampliar la ventaja.`;
-  }
-  if (classification === 'best') {
-    if (mateAfterWhite !== null && (isWhite ? mateAfterWhite > 0 : mateAfterWhite < 0)) {
-      return `${move.san} es la jugada óptima y conduce a mate forzado en ${Math.abs(mateAfterWhite)} jugadas.`;
-    }
-    return `${move.san} coincide con la mejor continuación táctica y posicional.`;
-  }
-  if (classification === 'excellent') {
-    return `${move.san} es una continuación muy sólida, prácticamente equivalente a ${bestMoveSan || 'la mejor línea'}.`;
-  }
-  if (classification === 'good') {
-    return `${move.san} es jugable, aunque ${bestMoveSan || 'otra jugada'} mantenía algo más de presión.`;
-  }
-
   const oppMate = mateAfterWhite !== null && (isWhite ? mateAfterWhite < 0 : mateAfterWhite > 0);
   const missedMate = mateBeforeWhite !== null && (isWhite ? mateBeforeWhite > 0 : mateBeforeWhite < 0);
 
+  if (classification === 'book') {
+    return openingName
+      ? `${move.san} sigue al pie de la letra la teoría de ${openingName}. Buen desarrollo para luchar por el centro.`
+      : `${move.san} es una jugada de libro sólida que mantiene el equilibrio teórico de la apertura.`;
+  }
+  if (classification === 'forced') {
+    return `${move.san} era la única jugada legal posible en el tablero.`;
+  }
+  if (classification === 'brilliant') {
+    return `¡Qué genialidad! ${move.san} sacrifica material con cálculo quirúrgico para romper la coordinación rival y tomar la iniciativa.`;
+  }
+  if (classification === 'great') {
+    return `¡Jugada única de maestro! ${move.san} era exactamente el recurso preciso para mantener el control de la partida.`;
+  }
+  if (classification === 'best') {
+    if (mateAfterWhite !== null && (isWhite ? mateAfterWhite > 0 : mateAfterWhite < 0)) {
+      return `¡Remate perfecto! ${move.san} encadena una red de mate inevitable en ${Math.abs(mateAfterWhite)} jugadas.`;
+    }
+    return `¡Excelente lectura! ${move.san} es la jugada más fuerte de la posición y aprovecha al máximo la actividad de tus piezas.`;
+  }
+  if (classification === 'excellent') {
+    return `Muy bien jugada. ${move.san} mantiene casi intacta la fuerza de la posición${bestMoveSan && bestMoveSan !== move.san ? `, al nivel de ${bestMoveSan}` : ''}.`;
+  }
+  if (classification === 'good') {
+    return `${move.san} es una decisión razonable que mantiene la partida viva, aunque ${bestMoveSan || 'otra continuación'} apretaba un poco más.`;
+  }
+
   if (classification === 'inaccuracy') {
-    return `Imprecisión (${(cpLoss / 100).toFixed(1)} peones). ${sideLabel} cedieron iniciativa${refSnippet ? ` ante ${refSnippet}` : ''}; ${bestMoveSan} era más precisa.`;
+    return `Pequeña imprecisión (-${(cpLoss / 100).toFixed(1)}). ${sideLabel} aflojan algo de presión${refSnippet ? ` tras ${refSnippet}` : ''}; con ${bestMoveSan} se conservaba mejor armonía.`;
   }
   if (classification === 'mistake') {
     if (missedMate) {
-      return `Error táctico: se escapó una secuencia de mate forzado con ${bestMoveSan}.`;
+      return `¡Oportunidad perdida! Se escapó un mate forzado jugando ${bestMoveSan} en este momento.`;
     }
-    return `Error importante: ${move.san} pierde cerca de ${(cpLoss / 100).toFixed(1)} peones${refSnippet ? ` tras ${refSnippet}` : ''}. La mejor respuesta era ${bestMoveSan}.`;
+    return `Error táctico importante: ${move.san} cede unos ${(cpLoss / 100).toFixed(1)} peones${refSnippet ? ` porque permite ${refSnippet}` : ''}. La respuesta clave era ${bestMoveSan}.`;
   }
 
   if (oppMate) {
-    return `Error grave: ${move.san} permite mate forzado del rival en ${Math.abs(mateAfterWhite!)} jugadas. Era necesario jugar ${bestMoveSan}.`;
+    return `¡Cuidado, error grave! ${move.san} deja entrar un mate forzado del rival en ${Math.abs(mateAfterWhite!)} jugadas. Había que frenar con ${bestMoveSan}.`;
   }
   if (missedMate) {
-    return `Error grave: se omitió un remate ganador con ${bestMoveSan}, dejando escapar la partida.`;
+    return `Error grave: aquí había victoria directa encontrando ${bestMoveSan}, dejando escapar un remate decisivo.`;
   }
 
   const evalText = formatEvalLabel(evalAfterWhiteCp, mateAfterWhite);
-  return `Error grave (${move.san}): permite ${refSnippet || 'contrajuego decisivo'} y la evaluación cambia a ${evalText}. ${bestMoveSan} mantenía la posición bajo control.`;
+  return `Error grave (${move.san}): permite ${refSnippet || 'un contragolpe decisivo'} y la balanza gira hacia ${evalText}. Jugando ${bestMoveSan} la posición seguía firme.`;
 }
 
 export const CLASSIFICATION_META: Record<
@@ -740,7 +775,18 @@ function getAudioCtx(): AudioContext | null {
 }
 
 export function playChessSound(
-  type: 'move' | 'capture' | 'check' | 'castle' | 'end',
+  type:
+    | 'move'
+    | 'capture'
+    | 'check'
+    | 'castle'
+    | 'end'
+    | 'premove'
+    | 'start'
+    | 'tick'
+    | 'illegal'
+    | 'draw'
+    | 'resign',
   enabled: boolean
 ): void {
   if (!enabled) return;
@@ -762,6 +808,14 @@ export function playChessSound(
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
     osc.start(now);
     osc.stop(now + 0.07);
+  } else if (type === 'premove') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.045);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.start(now);
+    osc.stop(now + 0.055);
   } else if (type === 'capture') {
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(310, now);
@@ -786,6 +840,37 @@ export function playChessSound(
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
     osc.start(now);
     osc.stop(now + 0.14);
+  } else if (type === 'start') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(392, now);
+    osc.frequency.setValueAtTime(523.25, now + 0.08);
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  } else if (type === 'tick') {
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(680, now);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  } else if (type === 'illegal') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(175, now);
+    osc.frequency.exponentialRampToValueAtTime(125, now + 0.1);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  } else if (type === 'draw' || type === 'resign') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(370, now);
+    osc.frequency.setValueAtTime(type === 'draw' ? 370 : 280, now + 0.1);
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.start(now);
+    osc.stop(now + 0.23);
   } else if (type === 'end') {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(440, now);
@@ -794,5 +879,23 @@ export function playChessSound(
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
     osc.start(now);
     osc.stop(now + 0.26);
+  }
+}
+
+export function triggerHaptic(
+  pattern: 'move' | 'capture' | 'check' | 'end' | 'error',
+  enabled: boolean
+): void {
+  if (!enabled || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
+    return;
+  }
+  try {
+    if (pattern === 'move') navigator.vibrate(10);
+    else if (pattern === 'capture') navigator.vibrate(18);
+    else if (pattern === 'check') navigator.vibrate([16, 28, 16]);
+    else if (pattern === 'end') navigator.vibrate([24, 40, 28]);
+    else if (pattern === 'error') navigator.vibrate([12, 20, 12]);
+  } catch {
+    // ignore unsupported vibration environments
   }
 }

@@ -1,39 +1,107 @@
 import React, { useId } from 'react';
+import type { PieceStyle } from '../types/chess';
 
 interface ChessPieceProps {
   pieceKey: string; // e.g., 'wp', 'bk', 'wq'
   className?: string;
+  pieceStyle?: PieceStyle;
 }
 
-export const ChessPiece: React.FC<ChessPieceProps> = ({ pieceKey, className = 'w-full h-full' }) => {
+const PIECE_STYLE_PALETTES: Record<
+  PieceStyle,
+  {
+    wTop: string;
+    wMid: string;
+    wBot: string;
+    wShadeA: string;
+    wShadeB: string;
+    wShadeC: string;
+    bTop: string;
+    bMid: string;
+    bBot: string;
+    bShadeA: string;
+    bShadeB: string;
+    bShadeC: string;
+  }
+> = {
+  classic: {
+    wTop: '#FFFFFF',
+    wMid: '#F4EFE3',
+    wBot: '#D3C8B2',
+    wShadeA: '#E9E1CE',
+    wShadeB: '#C8BCA3',
+    wShadeC: '#B5A68A',
+    bTop: '#4F5869',
+    bMid: '#2A303C',
+    bBot: '#141820',
+    bShadeA: '#3B4352',
+    bShadeB: '#1E232D',
+    bShadeC: '#10131A',
+  },
+  wood: {
+    wTop: '#FBEFD7',
+    wMid: '#E6C896',
+    wBot: '#C49A5E',
+    wShadeA: '#DCB981',
+    wShadeB: '#B8894B',
+    wShadeC: '#9E7037',
+    bTop: '#7B4C2A',
+    bMid: '#522E17',
+    bBot: '#2D170A',
+    bShadeA: '#653B1F',
+    bShadeB: '#422310',
+    bShadeC: '#241207',
+  },
+  modern: {
+    wTop: '#F8FAFC',
+    wMid: '#E2E8F0',
+    wBot: '#CBD5E1',
+    wShadeA: '#CBD5E1',
+    wShadeB: '#94A3B8',
+    wShadeC: '#64748B',
+    bTop: '#334155',
+    bMid: '#1E293B',
+    bBot: '#0F172A',
+    bShadeA: '#334155',
+    bShadeB: '#1E293B',
+    bShadeC: '#0B1120',
+  },
+};
+
+export const ChessPiece: React.FC<ChessPieceProps> = ({
+  pieceKey,
+  className = 'w-full h-full',
+  pieceStyle = 'classic',
+}) => {
   const uid = useId().replace(/:/g, '');
   const wGrad = `wg-${uid}`;
   const wShade = `ws-${uid}`;
   const bGrad = `bg-${uid}`;
   const bShade = `bs-${uid}`;
   const shadowId = `sh-${uid}`;
+  const pal = PIECE_STYLE_PALETTES[pieceStyle];
 
   const renderSharedDefs = () => (
     <defs>
       <linearGradient id={wGrad} x1="15%" y1="10%" x2="85%" y2="92%">
-        <stop offset="0%" stopColor="#FFFFFF" />
-        <stop offset="52%" stopColor="#F4EFE3" />
-        <stop offset="100%" stopColor="#D3C8B2" />
+        <stop offset="0%" stopColor={pal.wTop} />
+        <stop offset="52%" stopColor={pal.wMid} />
+        <stop offset="100%" stopColor={pal.wBot} />
       </linearGradient>
       <linearGradient id={wShade} x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor="#E9E1CE" />
-        <stop offset="50%" stopColor="#C8BCA3" />
-        <stop offset="100%" stopColor="#B5A68A" />
+        <stop offset="0%" stopColor={pal.wShadeA} />
+        <stop offset="50%" stopColor={pal.wShadeB} />
+        <stop offset="100%" stopColor={pal.wShadeC} />
       </linearGradient>
       <linearGradient id={bGrad} x1="15%" y1="8%" x2="88%" y2="92%">
-        <stop offset="0%" stopColor="#4F5869" />
-        <stop offset="42%" stopColor="#2A303C" />
-        <stop offset="100%" stopColor="#141820" />
+        <stop offset="0%" stopColor={pal.bTop} />
+        <stop offset="42%" stopColor={pal.bMid} />
+        <stop offset="100%" stopColor={pal.bBot} />
       </linearGradient>
       <linearGradient id={bShade} x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor="#3B4352" />
-        <stop offset="50%" stopColor="#1E232D" />
-        <stop offset="100%" stopColor="#10131A" />
+        <stop offset="0%" stopColor={pal.bShadeA} />
+        <stop offset="50%" stopColor={pal.bShadeB} />
+        <stop offset="100%" stopColor={pal.bShadeC} />
       </linearGradient>
       <filter id={shadowId} x="-15%" y="-10%" width="130%" height="135%">
         <feDropShadow dx="0" dy="1.8" stdDeviation="1.2" floodColor="#000000" floodOpacity="0.34" />

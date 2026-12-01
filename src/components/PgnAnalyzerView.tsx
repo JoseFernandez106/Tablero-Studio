@@ -13,16 +13,24 @@ import {
   FileUp,
   Flag,
   FlipVertical2,
+  History,
   ListOrdered,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
   Target,
+  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { SAMPLE_GAMES } from '../data/openings';
+import { BOT_PROFILES } from '../services/botEngine';
+import {
+  deleteSavedGame,
+  loadLocalProgress,
+  saveGameToHistory,
+} from '../services/localProgress';
 import { stockfishEngine } from '../services/stockfishEngine';
 import type {
   AnalyzedMove,
@@ -30,6 +38,9 @@ import type {
   EngineLine,
   GameAnalysisSummary,
   ParsedGame,
+  PieceStyle,
+  SavedGameRecord,
+  UserPreferences,
 } from '../types/chess';
 import {
   CLASSIFICATION_META,
@@ -39,10 +50,13 @@ import {
   formatEvalLabel,
   formatSanDisplay,
   getBoardMaterial,
+  getCapturedPieces,
   normalizeScoreToWhiteCp,
   parsePgnGame,
   playChessSound,
+  triggerHaptic,
 } from '../utils/chessHelpers';
+import { CapturedPiecesStrip } from './CapturedPiecesStrip';
 import { ChessBoard, type BoardArrow } from './ChessBoard';
 import { ClassificationBadge } from './ClassificationBadge';
 import { EvalBar } from './EvalBar';
@@ -53,6 +67,8 @@ interface PgnAnalyzerViewProps {
   analyzedMoves: AnalyzedMove[];
   summary: GameAnalysisSummary | null;
   flipped: boolean;
+  preferences: UserPreferences;
+  onUpdatePreferences: (partial: Partial<UserPreferences>) => void;
   onFlipChange: (flipped: boolean) => void;
   onLoadPgn: (pgn: string, autoAnalyze?: boolean) => void;
   onAnalysisComplete: (moves: AnalyzedMove[], summary: GameAnalysisSummary) => void;
@@ -72,20 +88,24 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
   analyzedMoves,
   summary,
   flipped,
+  preferences,
+  onUpdatePreferences,
   onFlipChange,
   onLoadPgn,
   onAnalysisComplete,
 }) => {
+  const { boardTheme, pieceStyle, spanishNotation, soundEnabled, hapticsEnabled, analysisDepth } =
+    preferences;
+
   const [currentPly, setCurrentPly] = useState<number>(0);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('review');
-  const [boardTheme, setBoardTheme] = useState<BoardTheme>('emerald');
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [spanishNotation, setSpanishNotation] = useState<boolean>(false);
   const [showArrows, setShowArrows] = useState<boolean>(true);
   const [autoPlay, setAutoPlay] = useState<boolean>(false);
+  const [savedGames, setSavedGames] = useState<SavedGameRecord[]>(
+    () => loadLocalProgress().savedGames
+  );
 
   // Stockfish Full Game Review state
-  const [analysisDepth, setAnalysisDepth] = useState<number>(12);
   const [isAnalyzingGame, setIsAnalyzingGame] = useState<boolean>(false);
   const [analysisProgress, setAnalysisProgress] = useState<number>(0);
   const [partialAnalyzed, setPartialAnalyzed] = useState<AnalyzedMove[]>([]);
@@ -162,6 +182,12 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
     return mat.white - mat.black;
   }, [currentFen]);
 
+  const capturedMap = useMemo(() => getCapturedPieces(currentFen), [currentFen]);
+
+  useEffect(() => {
+    setSavedGames(loadLocalProgress().savedGames);
+  }, [parsedGame]);
+
   const openingMatch = useMemo(
     () => detectOpeningFromMoves(parsedGame.moves),
     [parsedGame.moves]
@@ -186,14 +212,25 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
 
       if (playAudio && clamped > 0) {
         const m = parsedGame.moves[clamped - 1];
-        if (m.san.includes('#')) playChessSound('end', soundEnabled);
-        else if (m.san.includes('+')) playChessSound('check', soundEnabled);
-        else if (m.flags.includes('k') || m.flags.includes('q')) playChessSound('castle', soundEnabled);
-        else if (m.captured) playChessSound('capture', soundEnabled);
-        else playChessSound('move', soundEnabled);
+        if (m.san.includes('#')) {
+          playChessSound('end', soundEnabled);
+          triggerHaptic('end', hapticsEnabled);
+        } else if (m.san.includes('+')) {
+          playChessSound('check', soundEnabled);
+          triggerHaptic('check', hapticsEnabled);
+        } else if (m.flags.includes('k') || m.flags.includes('q')) {
+          playChessSound('castle', soundEnabled);
+          triggerHaptic('move', hapticsEnabled);
+        } else if (m.captured) {
+          playChessSound('capture', soundEnabled);
+          triggerHaptic('capture', hapticsEnabled);
+        } else {
+          playChessSound('move', soundEnabled);
+          triggerHaptic('move', hapticsEnabled);
+        }
       }
     },
-    [parsedGame.moves, soundEnabled]
+    [parsedGame.moves, soundEnabled, hapticsEnabled]
   );
 
   useEffect(() => {
@@ -314,6 +351,19 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
 
       const finalSummary = buildGameSummary(results, parsedGame.headers, openingMatch);
       onAnalysisComplete(results, finalSummary);
+      const updated = saveGameToHistory({
+        title: `${parsedGame.headers.White} vs ${parsedGame.headers.Black}`,
+        white: parsedGame.headers.White,
+        black: parsedGame.headers.Black,
+        result: parsedGame.headers.Result || '*',
+        pgn: parsedGame.pgn,
+        source: 'analyzer',
+        eco: finalSummary.eco,
+        openingName: finalSummary.openingName,
+        whiteAccuracy: finalSummary.whiteAccuracy,
+        blackAccuracy: finalSummary.blackAccuracy,
+      });
+      setSavedGames(updated);
       setIsAnalyzingGame(false);
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
@@ -515,6 +565,28 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
 
   const currentTurn = useMemo(() => new Chess(currentFen).turn(), [currentFen]);
 
+  const criticalPlies = useMemo(
+    () =>
+      effectiveAnalyzed
+        .filter((m) =>
+          ['brilliant', 'great', 'mistake', 'blunder'].includes(m.classification)
+        )
+        .map((m) => m.ply),
+    [effectiveAnalyzed]
+  );
+
+  const stepCriticalMove = (dir: 'prev' | 'next') => {
+    if (criticalPlies.length === 0) return;
+    setAutoPlay(false);
+    if (dir === 'next') {
+      const found = criticalPlies.find((p) => p > currentPly);
+      goToPly(found ?? criticalPlies[0]);
+    } else {
+      const prevs = criticalPlies.filter((p) => p < currentPly);
+      goToPly(prevs.length > 0 ? prevs[prevs.length - 1] : criticalPlies[criticalPlies.length - 1]);
+    }
+  };
+
   const renderPlayerBar = (player: { name: string; elo?: string; isWhite: boolean }) => {
     const adv = player.isWhite ? materialDiff : -materialDiff;
     const isTurn = (player.isWhite && currentTurn === 'w') || (!player.isWhite && currentTurn === 'b');
@@ -525,7 +597,7 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
 
     return (
       <div
-        className={`flex items-center justify-between px-3 py-2 rounded-lg border transition-colors ${
+        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition-colors ${
           isTurn
             ? 'bg-[#26231F] border-[#81B64C]/45'
             : 'bg-[#211F1C] border-white/[0.08]'
@@ -547,11 +619,13 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
               {player.elo}
             </span>
           )}
-          {adv > 0 && (
-            <span className="font-mono tabular-nums text-xs font-semibold text-[#95C662] shrink-0">
-              +{adv}
-            </span>
-          )}
+          <CapturedPiecesStrip
+            capturedPieces={
+              player.isWhite ? capturedMap.capturedByWhite : capturedMap.capturedByBlack
+            }
+            capturedPieceColor={player.isWhite ? 'b' : 'w'}
+            materialAdvantage={adv > 0 ? adv : 0}
+          />
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {isTurn && (
@@ -662,6 +736,7 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
               fen={currentFen}
               flipped={flipped}
               theme={boardTheme}
+              pieceStyle={pieceStyle}
               lastMove={lastMoveHighlight}
               classification={
                 explorationStack.length === 0 ? activeAnalyzedMove?.classification : null
@@ -815,7 +890,7 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setSpanishNotation((v) => !v)}
+              onClick={() => onUpdatePreferences({ spanishNotation: !spanishNotation })}
               className="min-h-[40px] sm:min-h-[34px] px-2.5 rounded-md text-xs font-mono font-medium text-[#B4B0A8] hover:text-[#F3F1EC] hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
               title="Alternar notación Española (C/A/T/D/R) o Internacional"
             >
@@ -824,9 +899,9 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
 
             <select
               value={boardTheme}
-              onChange={(e) => setBoardTheme(e.target.value as BoardTheme)}
+              onChange={(e) => onUpdatePreferences({ boardTheme: e.target.value as BoardTheme })}
               aria-label="Tema del tablero"
-              className="min-h-[40px] sm:min-h-[34px] bg-[#161512] text-xs text-[#F3F1EC] border border-white/12 rounded-md px-2.5 focus:outline-none focus:border-[#81B64C] cursor-pointer"
+              className="min-h-[40px] sm:min-h-[34px] bg-[#161512] text-xs text-[#F3F1EC] border border-white/12 rounded-md px-2 focus:outline-none focus:border-[#81B64C] cursor-pointer"
             >
               <option value="emerald">Torneo Clásico</option>
               <option value="walnut">Nogal Maestro</option>
@@ -834,9 +909,20 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
               <option value="slate">Pizarra Azul</option>
             </select>
 
+            <select
+              value={pieceStyle}
+              onChange={(e) => onUpdatePreferences({ pieceStyle: e.target.value as PieceStyle })}
+              aria-label="Estilo de piezas"
+              className="min-h-[40px] sm:min-h-[34px] bg-[#161512] text-xs text-[#F3F1EC] border border-white/12 rounded-md px-2 focus:outline-none focus:border-[#81B64C] cursor-pointer"
+            >
+              <option value="classic">Clásico</option>
+              <option value="wood">Madera</option>
+              <option value="modern">Moderno</option>
+            </select>
+
             <button
               type="button"
-              onClick={() => setSoundEnabled((v) => !v)}
+              onClick={() => onUpdatePreferences({ soundEnabled: !soundEnabled })}
               className="min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-md text-[#B4B0A8] hover:text-[#F3F1EC] hover:bg-white/10 transition-colors cursor-pointer"
               aria-label={soundEnabled ? 'Silenciar sonidos' : 'Activar sonidos'}
               title={soundEnabled ? 'Sonido activo' : 'Silenciado'}
@@ -966,24 +1052,163 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
           })}
         </div>
 
-        {/* TAB 1: PREMIUM GAME REVIEW */}
+        {/* TAB 1: CHESS.COM-STYLE COACH REVIEW + TELEMETRY */}
         {inspectorTab === 'review' && (
           <div className="p-4 space-y-4 overflow-y-auto lg:max-h-[760px]">
-            {/* Launch Analysis Control */}
+            {/* Chess.com-guided Amenadiel Coach Narrator Card (Top Focal Anchor) */}
+            <div className="p-3.5 rounded-xl bg-[#1B1A17] border border-white/[0.09] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={BOT_PROFILES.amenadiel.avatar}
+                    alt="Coach Amenadiel"
+                    referrerPolicy="no-referrer"
+                    className="w-10 h-10 rounded-xl object-cover border border-[#81B64C]/55 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#F3F1EC] truncate">
+                      Amenadiel · Coach de Revisión
+                    </div>
+                    <div className="text-[11px] text-[#95C662] truncate">
+                      {activeAnalyzedMove
+                        ? `Jugada ${activeAnalyzedMove.moveNumber}.${activeAnalyzedMove.color === 'b' ? '..' : ''} ${formatSanDisplay(activeAnalyzedMove.san, spanishNotation)}`
+                        : 'Tu guía paso a paso de la partida'}
+                    </div>
+                  </div>
+                </div>
+
+                {activeAnalyzedMove && (
+                  <span className="font-mono tabular-nums text-xs font-bold px-2 py-0.5 rounded bg-[#161512] border border-white/10 text-[#F3F1EC] shrink-0">
+                    {formatEvalLabel(activeAnalyzedMove.evalAfterCp, activeAnalyzedMove.mateAfter)}
+                  </span>
+                )}
+              </div>
+
+              {activeAnalyzedMove ? (
+                <div className="p-3 rounded-lg bg-[#161512] border border-white/[0.07] space-y-2">
+                  <div className="flex items-center gap-2">
+                    <ClassificationBadge
+                      classification={activeAnalyzedMove.classification}
+                      size="md"
+                      animate
+                      animateKey={activeAnalyzedMove.ply}
+                    />
+                    <span
+                      className="text-xs font-bold"
+                      style={{
+                        color: CLASSIFICATION_META[activeAnalyzedMove.classification].color,
+                      }}
+                    >
+                      {CLASSIFICATION_META[activeAnalyzedMove.classification].label}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[#DFDCD4] leading-relaxed">
+                    {activeAnalyzedMove.coachNote}
+                  </p>
+
+                  {activeAnalyzedMove.bestMoveSan &&
+                    activeAnalyzedMove.bestMoveUci !== activeAnalyzedMove.uci && (
+                      <div className="pt-1 flex items-center justify-between text-xs text-[#95C662]">
+                        <span>
+                          Mejor jugada:{' '}
+                          <strong className="font-mono">
+                            {formatSanDisplay(activeAnalyzedMove.bestMoveSan, spanishNotation)}
+                          </strong>
+                        </span>
+                        <span className="font-mono tabular-nums text-[#B4B0A8]">
+                          -{activeAnalyzedMove.cpLoss} cp
+                        </span>
+                      </div>
+                    )}
+
+                  {activeAnalyzedMove.refutationSan &&
+                    activeAnalyzedMove.refutationSan.length > 0 &&
+                    activeAnalyzedMove.refutationUci &&
+                    activeAnalyzedMove.refutationUci.length > 0 && (
+                      <div className="pt-2 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-[#D9A441] font-mono truncate">
+                          Castigo:{' '}
+                          {activeAnalyzedMove.refutationSan
+                            .slice(0, 4)
+                            .map((s) => formatSanDisplay(s, spanishNotation))
+                            .join(' ')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleShowRefutation(activeAnalyzedMove)}
+                          className="min-h-[32px] px-2.5 py-1 rounded bg-[#D9A441]/15 hover:bg-[#D9A441]/25 border border-[#D9A441]/40 text-[#F3D89B] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          Ver refutación
+                        </button>
+                      </div>
+                    )}
+                </div>
+              ) : (
+                <p className="p-3 rounded-lg bg-[#161512] border border-white/[0.07] text-xs text-[#B4B0A8] leading-relaxed">
+                  {effectiveAnalyzed.length > 0
+                    ? 'Pulsa "Siguiente" o "Clave" abajo para revisar con Amenadiel los momentos decisivos de la partida.'
+                    : 'Inicia el análisis completo con Stockfish 19 abajo para desbloquear comentarios humanos de Amenadiel, precisión y momentos clave.'}
+                </p>
+              )}
+
+              {/* Direct Thumb-Friendly Coach Step Controls */}
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={currentPly === 0 && explorationStack.length === 0}
+                  onClick={() => {
+                    setAutoPlay(false);
+                    if (explorationStack.length > 0) {
+                      setExplorationStack((prev) => prev.slice(0, -1));
+                    } else {
+                      goToPly(currentPly - 1);
+                    }
+                  }}
+                  className="min-h-[40px] px-2 rounded-lg bg-[#2B2823] hover:bg-[#36322C] disabled:opacity-35 text-xs font-medium text-[#F3F1EC] flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Anterior</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={currentPly >= parsedGame.moves.length}
+                  onClick={() => {
+                    setAutoPlay(false);
+                    goToPly(currentPly + 1);
+                  }}
+                  className="min-h-[40px] px-2 rounded-lg bg-[#2B2823] hover:bg-[#36322C] disabled:opacity-35 text-xs font-medium text-[#F3F1EC] flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <span>Siguiente</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={criticalPlies.length === 0}
+                  onClick={() => stepCriticalMove('next')}
+                  className="min-h-[40px] px-2 rounded-lg bg-[#81B64C]/22 hover:bg-[#81B64C]/32 border border-[#81B64C]/40 disabled:opacity-35 text-xs font-semibold text-[#95C662] flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Clave</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Launch Full Analysis Control */}
             <div className="p-3.5 rounded-lg bg-[#1B1A17] border border-white/[0.08] space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div>
                   <h3 className="text-sm font-semibold text-[#F3F1EC]">
-                    Análisis Técnico de Partida
+                    Análisis Técnico Stockfish 19
                   </h3>
                   <p className="text-xs text-[#B4B0A8]">
-                    Precisión CAPS2, Elo estimado, fases y reporte PDF
+                    Precisión CAPS2, Elo estimado y reporte PDF
                   </p>
                 </div>
                 <select
                   value={analysisDepth}
                   disabled={isAnalyzingGame}
-                  onChange={(e) => setAnalysisDepth(Number(e.target.value))}
+                  onChange={(e) => onUpdatePreferences({ analysisDepth: Number(e.target.value) })}
                   aria-label="Profundidad de análisis"
                   className="min-h-[38px] bg-[#2B2823] text-xs text-[#F3F1EC] border border-white/12 rounded-md px-2.5 focus:outline-none focus:border-[#81B64C]"
                 >
@@ -1028,74 +1253,6 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
               )}
             </div>
 
-            {/* Active Move Tactical Coach Insight */}
-            {activeAnalyzedMove && (
-              <div className="p-3.5 rounded-lg bg-[#1B1A17] border border-white/[0.08] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <ClassificationBadge classification={activeAnalyzedMove.classification} size="md" />
-                    <span
-                      className="text-xs font-bold"
-                      style={{
-                        color: CLASSIFICATION_META[activeAnalyzedMove.classification].color,
-                      }}
-                    >
-                      {CLASSIFICATION_META[activeAnalyzedMove.classification].label}
-                    </span>
-                    <span className="font-mono text-sm font-semibold text-[#F3F1EC]">
-                      {activeAnalyzedMove.moveNumber}.
-                      {activeAnalyzedMove.color === 'b' ? '..' : ''}{' '}
-                      {formatSanDisplay(activeAnalyzedMove.san, spanishNotation)}
-                    </span>
-                  </div>
-                  <span className="font-mono tabular-nums text-xs text-[#B4B0A8]">
-                    Eval: {formatEvalLabel(activeAnalyzedMove.evalAfterCp, activeAnalyzedMove.mateAfter)}
-                  </span>
-                </div>
-
-                <p className="text-xs text-[#DFDCD4] leading-relaxed">
-                  {activeAnalyzedMove.coachNote}
-                </p>
-
-                {activeAnalyzedMove.bestMoveSan &&
-                  activeAnalyzedMove.bestMoveUci !== activeAnalyzedMove.uci && (
-                    <div className="pt-1 flex items-center justify-between text-xs text-[#95C662]">
-                      <span>
-                        Mejor alternativa:{' '}
-                        <strong className="font-mono">
-                          {formatSanDisplay(activeAnalyzedMove.bestMoveSan, spanishNotation)}
-                        </strong>
-                      </span>
-                      <span className="font-mono tabular-nums text-[#B4B0A8]">
-                        -{activeAnalyzedMove.cpLoss} cp
-                      </span>
-                    </div>
-                  )}
-
-                {activeAnalyzedMove.refutationSan &&
-                  activeAnalyzedMove.refutationSan.length > 0 &&
-                  activeAnalyzedMove.refutationUci &&
-                  activeAnalyzedMove.refutationUci.length > 0 && (
-                    <div className="pt-2 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] text-[#D9A441] font-mono truncate">
-                        Castigo:{' '}
-                        {activeAnalyzedMove.refutationSan
-                          .slice(0, 4)
-                          .map((s) => formatSanDisplay(s, spanishNotation))
-                          .join(' ')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleShowRefutation(activeAnalyzedMove)}
-                        className="min-h-[32px] px-2.5 py-1 rounded bg-[#D9A441]/15 hover:bg-[#D9A441]/25 border border-[#D9A441]/40 text-[#F3D89B] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Ver refutación
-                      </button>
-                    </div>
-                  )}
-              </div>
-            )}
-
             {/* Eval Chart */}
             <EvalChart
               moves={effectiveAnalyzed}
@@ -1120,13 +1277,19 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                 )}
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-lg bg-[#1B1A17] border border-white/[0.08] space-y-1">
+                  <div className="p-3 rounded-xl bg-[#1B1A17] border border-white/[0.08] space-y-2">
                     <div className="flex items-center gap-2 text-xs text-[#B4B0A8]">
                       <span className="w-2.5 h-2.5 rounded-sm bg-[#F3F1EC] inline-block shrink-0" />
-                      <span className="truncate">{parsedGame.headers.White}</span>
+                      <span className="truncate font-medium text-[#F3F1EC]">{parsedGame.headers.White}</span>
                     </div>
                     <div className="text-2xl font-display font-bold tabular-nums text-[#F3F1EC]">
                       {summary.whiteAccuracy.toFixed(1)}%
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-[#161512] overflow-hidden">
+                      <div
+                        className="h-full bg-[#81B64C] rounded-full"
+                        style={{ width: `${Math.min(100, summary.whiteAccuracy)}%` }}
+                      />
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-[#B4B0A8] font-mono tabular-nums">
                       <span>Elo est. {summary.whiteEstElo}</span>
@@ -1134,13 +1297,19 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-[#1B1A17] border border-white/[0.08] space-y-1">
+                  <div className="p-3 rounded-xl bg-[#1B1A17] border border-white/[0.08] space-y-2">
                     <div className="flex items-center gap-2 text-xs text-[#B4B0A8]">
                       <span className="w-2.5 h-2.5 rounded-sm bg-[#2B2823] border border-[#7D7970] inline-block shrink-0" />
-                      <span className="truncate">{parsedGame.headers.Black}</span>
+                      <span className="truncate font-medium text-[#F3F1EC]">{parsedGame.headers.Black}</span>
                     </div>
                     <div className="text-2xl font-display font-bold tabular-nums text-[#F3F1EC]">
                       {summary.blackAccuracy.toFixed(1)}%
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-[#161512] overflow-hidden">
+                      <div
+                        className="h-full bg-[#D9A441] rounded-full"
+                        style={{ width: `${Math.min(100, summary.blackAccuracy)}%` }}
+                      />
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-[#B4B0A8] font-mono tabular-nums">
                       <span>Elo est. {summary.blackEstElo}</span>
@@ -1342,6 +1511,52 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                 </button>
               </div>
             </form>
+
+            {savedGames.length > 0 && (
+              <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F3F1EC]">
+                  <History className="w-3.5 h-3.5 text-[#D9A441]" />
+                  <span>Historial Guardado ({savedGames.length})</span>
+                </div>
+                <div className="space-y-2">
+                  {savedGames.slice(0, 6).map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-2.5 rounded-lg bg-[#1B1A17] border border-white/[0.08] flex items-center justify-between gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPgnInput(item.pgn);
+                          onLoadPgn(item.pgn, false);
+                          setInspectorTab('review');
+                        }}
+                        className="min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <div className="text-xs font-semibold text-[#F3F1EC] truncate">
+                          {item.title}
+                        </div>
+                        <div className="text-[11px] text-[#B4B0A8] font-mono">
+                          {item.result}
+                          {item.eco ? ` · ${item.eco}` : ''}
+                          {item.whiteAccuracy !== undefined
+                            ? ` · ${item.whiteAccuracy.toFixed(0)}% / ${item.blackAccuracy?.toFixed(0)}%`
+                            : ''}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSavedGames(deleteSavedGame(item.id))}
+                        aria-label="Eliminar partida guardada"
+                        className="p-1.5 rounded hover:bg-white/10 text-[#7D7970] hover:text-red-400 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#F3F1EC]">

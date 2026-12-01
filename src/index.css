@@ -55,6 +55,100 @@
   background: rgba(243, 241, 236, 0.28);
 }
 
+/* GPU-composited entrance animations for move emblems, splash & VS intro */
+@keyframes badgePopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes badgeBrilliantIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-14deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.24) rotate(5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes badgeShakeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.7) translateX(0);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.12) translateX(-3px);
+  }
+  50% {
+    transform: scale(1.06) translateX(3px);
+  }
+  75% {
+    transform: scale(1.02) translateX(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateX(0);
+  }
+}
+
+@keyframes splashReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vsSlideIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-badge-pop {
+  animation: badgePopIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-badge-brilliant {
+  animation: badgeBrilliantIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-badge-shake {
+  animation: badgeShakeIn 340ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-splash-reveal {
+  animation: splashReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-vs-reveal {
+  animation: vsSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

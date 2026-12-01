@@ -1,5 +1,5 @@
 import { Chess, type Square } from 'chess.js';
-import type { EngineLine, PieceColor } from '../types/chess';
+import type { BotMood, EngineLine, MoveClassification, PieceColor } from '../types/chess';
 import { normalizeScoreToWhiteCp } from '../utils/chessHelpers';
 import { stockfishEngine } from './stockfishEngine';
 
@@ -22,6 +22,15 @@ export interface BotProfile {
   isCoach?: boolean;
 }
 
+export const BOT_MOOD_LABELS: Record<BotMood, { label: string; color: string }> = {
+  calm: { label: 'Sereno', color: '#B4B0A8' },
+  confident: { label: 'Confiado', color: '#95C662' },
+  intense: { label: 'Al ataque', color: '#E58F2A' },
+  happy: { label: 'Entusiasmado', color: '#D9A441' },
+  impressed: { label: 'Admirado', color: '#26C2A3' },
+  concerned: { label: 'Alerta', color: '#E46A66' },
+};
+
 export const BOT_PROFILES: Record<BotId, BotProfile> = {
   amenadiel: {
     id: 'amenadiel',
@@ -32,7 +41,7 @@ export const BOT_PROFILES: Record<BotId, BotProfile> = {
       'Guía paso a paso cualquier apertura del repertorio ECO, corrige desviaciones teóricas y explica tu plan de ataque en cada posición.',
     avatar: '/src/assets/images/bot_amenadiel_1796120360147.jpg',
     greeting:
-      '«El dominio de una apertura nace de comprender la idea detrás de cada jugada, no de memorizar a ciegas». Elige una variante o juega libre.',
+      '«El dominio de una apertura nace de comprender la idea detrás de cada jugada, no de memorizar a ciegas». ¡Listo para entrenar contigo!',
     isCoach: true,
   },
   fischer: {
@@ -44,7 +53,7 @@ export const BOT_PROFILES: Record<BotId, BotProfile> = {
       'Juega 1.e4, Española, Ataque Sozin, Siciliana Najdorf, India de Rey y Grünfeld. Explota la pareja de alfiles y columnas abiertas sin piedad.',
     avatar: '/src/assets/images/bot_fischer_1796120360302.jpg',
     greeting:
-      '«1. e4 — la mejor por experiencia». Cada tiempo perdido en el tablero tendrá consecuencias.',
+      '«1. e4 — la mejor por experiencia». Aquí no se regala ni un solo tiempo en el tablero.',
   },
   capablanca: {
     id: 'capablanca',
@@ -55,7 +64,7 @@ export const BOT_PROFILES: Record<BotId, BotProfile> = {
       'Prefiere 1.d4, Gambito de Dama Declinado, Española Ortodoxa y Caro-Kann. Busca armonía perfecta, profilaxis y finales técnicamente ganados.',
     avatar: '/src/assets/images/bot_capablanca_1796120359918.jpg',
     greeting:
-      '«Para mejorar en ajedrez debes estudiar primero el final». Jugaremos con lógica limpia y precisión posicional.',
+      '«Para mejorar en ajedrez debes estudiar primero el final». Jugaremos con lógica limpia y armonía posicional.',
   },
   tal: {
     id: 'tal',
@@ -66,7 +75,7 @@ export const BOT_PROFILES: Record<BotId, BotProfile> = {
       'Ama la Siciliana abierta, Benoni, India de Rey y el Gambito de Rey. Sacrifica material por iniciativa feroz y ataques directos al rey.',
     avatar: '/src/assets/images/bot_tal_1796120361948.jpg',
     greeting:
-      '«Debes llevar a tu rival a un bosque oscuro y profundo donde 2+2=5». Protege bien a tu rey.',
+      '«Debes llevar a tu rival a un bosque oscuro y profundo donde 2+2=5». ¡A ver qué tan seguro está tu rey!',
   },
   morphy: {
     id: 'morphy',
@@ -77,7 +86,7 @@ export const BOT_PROFILES: Record<BotId, BotProfile> = {
       'Maestro de 1.e4 e5, Gambito Evans, Italiana y Escocesa. Abre las columnas centrales al instante y castiga cualquier retraso en el desarrollo.',
     avatar: '/src/assets/images/bot_morphy_1796120361948.jpg',
     greeting:
-      '«Ayuda a tus piezas para que ellas te ayuden a ti». Salgamos rápido al centro y abramos líneas.',
+      '«Ayuda a tus piezas para que ellas te ayuden a ti». ¡Velocidad, centro abierto y ataque directo!',
   },
   stockfish_max: {
     id: 'stockfish_max',
@@ -88,7 +97,7 @@ export const BOT_PROFILES: Record<BotId, BotProfile> = {
       'Cálculo táctico y posicional puro sin concesiones humanas. Ideal para testar aperturas, defensas críticas y finales exactos.',
     avatar: '/src/assets/images/bot_stockfish_1796120362119.jpg',
     greeting:
-      'Stockfish 19 listo a máxima potencia en tu dispositivo. Encuentra la máxima precisión en cada jugada.',
+      'Stockfish 19 NNUE listo al 100%. Demuestra tu mejor precisión en cada jugada.',
   },
 };
 
@@ -99,6 +108,7 @@ export interface BotMoveResult {
   to: string;
   promotion?: string;
   commentary: string;
+  mood: BotMood;
   depth: number;
   nps?: number;
   evalWhiteCp: number;
@@ -347,7 +357,8 @@ export async function computeBotMove(params: {
           from: legal.from,
           to: legal.to,
           promotion: legal.promotion,
-          commentary: `Amenadiel (Teoría): juego ${legal.san} siguiendo la variante seleccionada. Fíjate en cómo controla casillas clave.`,
+          commentary: `¡Bien hecho! Respondo con ${legal.san} siguiendo la teoría principal. Fíjate en cómo controla las casillas del centro.`,
+          mood: 'happy',
           depth: 9,
           evalWhiteCp: evalRes.evalWhiteCp,
           mateWhite: evalRes.mateWhite,
@@ -370,6 +381,7 @@ export async function computeBotMove(params: {
           to: legal.to,
           promotion: legal.promotion,
           commentary: bookChoice.note,
+          mood: botId === 'tal' || botId === 'morphy' ? 'intense' : 'confident',
           depth: 9,
           evalWhiteCp: evalRes.evalWhiteCp,
           mateWhite: evalRes.mateWhite,
@@ -458,8 +470,15 @@ export async function computeBotMove(params: {
         : -chosenLine.mate
       : evalRes.mateWhite;
 
-  // Dynamic Chess.com-style personality speech bubble
-  const commentary = buildBotSpeechBubble(botId, played, chess, afterMate, chosenLine?.depth || searchDepth);
+  const { commentary, mood } = buildBotSpeechBubble(
+    botId,
+    played,
+    chess,
+    afterCp,
+    afterMate,
+    botColor,
+    chosenLine?.depth || searchDepth
+  );
 
   return {
     uci: chosenUci,
@@ -468,6 +487,7 @@ export async function computeBotMove(params: {
     to: played.to,
     promotion: played.promotion,
     commentary,
+    mood,
     depth: chosenLine?.depth || searchDepth,
     nps: chosenLine?.nps,
     evalWhiteCp: afterCp,
@@ -477,53 +497,316 @@ export async function computeBotMove(params: {
 
 function buildBotSpeechBubble(
   botId: BotId,
-  played: { san: string; piece: string; captured?: string; isKingsideCastle: () => boolean; isQueensideCastle: () => boolean },
+  played: {
+    san: string;
+    piece: string;
+    captured?: string;
+    isKingsideCastle: () => boolean;
+    isQueensideCastle: () => boolean;
+  },
   chessAfter: Chess,
+  evalWhiteCp: number,
   afterMate: number | null,
+  botColor: PieceColor,
   depth: number
-): string {
+): { commentary: string; mood: BotMood } {
+  const botAdvantage = botColor === 'w' ? evalWhiteCp : -evalWhiteCp;
+
   if (chessAfter.isCheckmate()) {
-    if (botId === 'tal') return '¡Jaque mate! A veces basta con seguir la intuición hasta el rey enemigo.';
-    if (botId === 'capablanca') return 'Jaque mate. La ventaja acumulada ha encontrado su desenlace natural.';
-    if (botId === 'morphy') return '¡Jaque mate! El desarrollo rápido y las líneas abiertas deciden la partida.';
-    if (botId === 'amenadiel') return 'Jaque mate. Revisa en el analizador en qué momento se abrió tu defensa para aprender de esta partida.';
-    if (botId === 'fischer') return 'Jaque mate. La coordinación de piezas y la iniciativa no dejaron escapatoria.';
-    return 'Jaque mate forzado calculado por Stockfish 19.';
+    if (botId === 'tal') {
+      return {
+        mood: 'happy',
+        commentary: '¡Jaque mate! En el bosque oscuro de la táctica, un sacrificio valiente siempre encuentra la salida.',
+      };
+    }
+    if (botId === 'capablanca') {
+      return {
+        mood: 'confident',
+        commentary: 'Jaque mate. La armonía entre tus piezas y las mías marcó la diferencia desde el principio.',
+      };
+    }
+    if (botId === 'morphy') {
+      return {
+        mood: 'happy',
+        commentary: '¡Jaque mate! Cuando todas las piezas entran rápido al ataque, el rey rival no puede resistir.',
+      };
+    }
+    if (botId === 'amenadiel') {
+      return {
+        mood: 'calm',
+        commentary: 'Jaque mate. ¡Buena batalla! Revisa la partida en el analizador para ver dónde se decidió el ataque.',
+      };
+    }
+    if (botId === 'fischer') {
+      return {
+        mood: 'confident',
+        commentary: 'Jaque mate. Cada tiempo ganado y cada columna abierta condujeron a este remate exacto.',
+      };
+    }
+    return {
+      mood: 'confident',
+      commentary: 'Jaque mate forzado calculado por Stockfish 19.',
+    };
   }
 
   if (botId === 'amenadiel') {
-    if (chessAfter.isCheck()) return `Juego ${played.san} con jaque. Observa cómo puedes defenderte ganando actividad.`;
-    if (played.captured) return `Capturo con ${played.san}. Analiza si el cambio favorece mi estructura o abre líneas para ti.`;
-    return `Juego ${played.san}. Revisa mi panel lateral para ver tu plan de ataque actualizado y las amenazas activas.`;
+    if (chessAfter.isCheck()) {
+      return {
+        mood: 'intense',
+        commentary: `¡${played.san}+! Te doy jaque para probar tu defensa. Mira bien si conviene cubrir o apartar el rey.`,
+      };
+    }
+    if (played.captured) {
+      return {
+        mood: 'calm',
+        commentary: `Capturo con ${played.san}. Revisa mi panel de Plan de Ataque para ver si te conviene recapturar o buscar un recurso intermedio.`,
+      };
+    }
+    return {
+      mood: botAdvantage < -120 ? 'concerned' : 'happy',
+      commentary:
+        botAdvantage < -120
+          ? `Juego ${played.san}, ¡tienes una posición muy prometedora! Mantén la calma y remata con precisión.`
+          : `Juego ${played.san}. Observa el plan recomendado en el asistente para coordinar mejor tus piezas.`,
+    };
   }
 
   if (botId === 'tal') {
-    if (chessAfter.isCheck()) return `¡${played.san}+! Cuando el rey enemigo está expuesto, cada jaque alimenta el ataque.`;
-    if (played.captured) return `${played.san}: sacrifico la calma por una posición llena de dinamismo y fuego táctico.`;
-    return `${played.san}: mis piezas apuntan hacia tu rey. Veamos si encuentras la defensa exacta.`;
+    if (chessAfter.isCheck()) {
+      return {
+        mood: 'intense',
+        commentary: `¡${played.san}+! ¡Fuego sobre el tablero! Veamos cuánto resiste tu rey bajo esta tormenta.`,
+      };
+    }
+    if (played.captured) {
+      return {
+        mood: 'happy',
+        commentary: `¡${played.san}! No vengo a contar peones, sino a abrir líneas y encender la táctica.`,
+      };
+    }
+    return {
+      mood: botAdvantage < -150 ? 'concerned' : 'intense',
+      commentary:
+        botAdvantage < -150
+          ? `${played.san}: me pones contra las cuerdas, ¡pero el Mago de Riga siempre guarda un truco escondido!`
+          : `${played.san}: todas mis piezas huelen el ataque hacia tu enroque. ¡Defiéndete con precisión!`,
+    };
   }
 
   if (botId === 'capablanca') {
-    if (played.captured && played.piece === 'q') return `${played.san}: simplifico hacia un final donde la técnica manda.`;
-    if (played.isKingsideCastle() || played.isQueensideCastle()) return `${played.san}: orden primero. Rey seguro y torres listas para entrar en juego.`;
-    return `${played.san}: cada pieza mejora su armonía sin crear debilidades en mi estructura.`;
+    if (played.captured && played.piece === 'q') {
+      return {
+        mood: 'confident',
+        commentary: `${played.san}: simplifico las damas para llevarte a un final donde la técnica manda.`,
+      };
+    }
+    if (played.isKingsideCastle() || played.isQueensideCastle()) {
+      return {
+        mood: 'calm',
+        commentary: `${played.san}: seguridad del rey ante todo. Ahora conecto las torres con tranquilidad.`,
+      };
+    }
+    return {
+      mood: botAdvantage < -120 ? 'concerned' : 'calm',
+      commentary:
+        botAdvantage < -120
+          ? `${played.san}: buena presión la tuya; debo buscar simplificaciones y juego profiláctico.`
+          : `${played.san}: una jugada sencilla y lógica que mejora la peor de mis piezas.`,
+    };
   }
 
   if (botId === 'morphy') {
-    if (chessAfter.isCheck()) return `¡${played.san}+! Cada jugada debe golpear o desarrollar con ganancia de tiempo.`;
-    if (played.isKingsideCastle() || played.isQueensideCastle()) return `${played.san}: pongo el rey a salvo y traigo la torre al centro al instante.`;
-    return `${played.san}: acelero el desarrollo y busco abrir columnas hacia tu posición.`;
+    if (chessAfter.isCheck()) {
+      return {
+        mood: 'intense',
+        commentary: `¡${played.san}+! En el ajedrez abierto, cada jaque vale un tiempo de ataque.`,
+      };
+    }
+    if (played.isKingsideCastle() || played.isQueensideCastle()) {
+      return {
+        mood: 'happy',
+        commentary: `${played.san}: pongo el rey a salvo y listo la torre para entrar por el centro al instante.`,
+      };
+    }
+    return {
+      mood: 'confident',
+      commentary: `${played.san}: rapidez, centro abierto y presión continua sobre tus piezas sin desarrollar.`,
+    };
   }
 
   if (botId === 'fischer') {
-    if (chessAfter.isCheck()) return `${played.san}: golpe táctico con jaque para mantener la iniciativa bajo control.`;
-    if (played.piece === 'b') return `${played.san}: ubico el alfil en una diagonal activa presionando tus puntos débiles.`;
-    if (played.piece === 'r') return `${played.san}: tomo la columna clave para infiltrarme en campo enemigo.`;
-    return `${played.san}: precisión máxima manteniendo la presión en ambos flancos.`;
+    if (chessAfter.isCheck()) {
+      return {
+        mood: 'intense',
+        commentary: `¡${played.san}+! No pienso soltar la iniciativa ni por medio segundo.`,
+      };
+    }
+    if (played.piece === 'b') {
+      return {
+        mood: 'confident',
+        commentary: `${played.san}: mis alfiles apuntan como láseres sobre las diagonales débiles de tu campo.`,
+      };
+    }
+    if (played.piece === 'r') {
+      return {
+        mood: 'intense',
+        commentary: `${played.san}: tomo la columna abierta. Pronto sentirás la presión en la séptima fila.`,
+      };
+    }
+    return {
+      mood: botAdvantage < -120 ? 'concerned' : 'confident',
+      commentary:
+        botAdvantage < -120
+          ? `${played.san}: estás jugando con una fuerza tremenda. Tendré que defenderme al límite.`
+          : `${played.san}: precisión absoluta. Controlo tus rupturas mientras preparo la mía.`,
+    };
   }
 
   if (afterMate !== null) {
-    return `${played.san}: secuencia forzada hacia mate en ${Math.abs(afterMate)} jugadas.`;
+    return {
+      mood: 'intense',
+      commentary: `${played.san}: secuencia forzada hacia mate en ${Math.abs(afterMate)} jugadas.`,
+    };
   }
-  return `${played.san}: línea óptima Stockfish 19 (Prof. ${depth}).`;
+  return {
+    mood: 'calm',
+    commentary: `${played.san}: línea óptima calculada por Stockfish 19 (Prof. ${depth}).`,
+  };
+}
+
+/**
+ * Immediate Chess.com-style bot reaction to the HUMAN player's move (while thinking or right after move).
+ */
+export function reactToPlayerMove(params: {
+  botId: BotId;
+  san: string;
+  classification?: MoveClassification;
+  isCheck: boolean;
+  isCapture: boolean;
+  isCastle: boolean;
+}): { mood: BotMood; commentary: string } | null {
+  const { botId, san, classification, isCheck, isCapture, isCastle } = params;
+
+  if (classification === 'brilliant') {
+    const map: Record<BotId, string> = {
+      amenadiel: `¡ESPECTACULAR ${san}!! Sacrificaste material con visión de maestro. ¡Así se ataca!`,
+      tal: `¡${san}!! ¡Ja! ¡Me estás robando mis propios trucos de Riga! ¡Brillante sacrificio!`,
+      fischer: `¡Impresionante ${san}! Ese sacrificio rompe la coordinación de todo mi tablero.`,
+      capablanca: `Chapeau por ${san}. Un sacrificio tan limpio y exacto merece respeto absoluto.`,
+      morphy: `¡Magistral ${san}! Pura valentía romántica combinada con cálculo perfecto.`,
+      stockfish_max: `${san} (!!): sacrificio táctico validado por la evaluación neuronal.`,
+    };
+    return { mood: 'impressed', commentary: map[botId] };
+  }
+
+  if (classification === 'blunder') {
+    const map: Record<BotId, string> = {
+      amenadiel: `¡Uy! Con ${san} dejaste escapar algo táctico importante. Respira, mira el tablero y usa Pista o Deshacer para corregirlo.`,
+      tal: `¡${san}?! ¡Gracias por abrir la puerta de tu castillo! Ahora verás por qué el bosque es peligroso…`,
+      fischer: `${san} es un descuido grave. Voy a explotar esa casilla de inmediato sin piedad.`,
+      capablanca: `Mmm… ${san} debilita seriamente tu posición. Me temo que tendré que castigar ese error.`,
+      morphy: `¡Ajá! ${san} me entrega la iniciativa en bandeja de plata. ¡Preparando el asalto!`,
+      stockfish_max: `${san} (??): error grave detectado. Conversión táctica en curso.`,
+    };
+    return { mood: 'happy', commentary: map[botId] };
+  }
+
+  if (classification === 'mistake') {
+    const map: Record<BotId, string> = {
+      amenadiel: `Cuidado con ${san}: cede ventaja táctica. Revisa qué pieza quedó desprotegida o qué línea se abrió.`,
+      tal: `¡Interesante error con ${san}! Mis piezas ya están buscando cómo saltar sobre tu rey.`,
+      fischer: `${san} es imprecisa. Había una defensa mucho más tenaz; ahora tomo el control.`,
+      capablanca: `${san} crea una pequeña fisura en tu estructura. Eso basta para trabajar el final.`,
+      morphy: `${san} te hace perder un tiempo valioso. ¡Hora de acelerar mi ataque!`,
+      stockfish_max: `${san} (?): imprecisión táctica grave detectada.`,
+    };
+    return { mood: 'confident', commentary: map[botId] };
+  }
+
+  if (classification === 'great' || classification === 'best') {
+    if (isCheck || isCapture) {
+      const map: Record<BotId, string> = {
+        amenadiel: `¡Golpe exacto con ${san}! Estás leyendo el tablero con mucha claridad.`,
+        tal: `¡Ooh, valiente ${san}! Me encanta cuando el rival responde golpe por golpe.`,
+        fischer: `Fuerte jugada (${san}). No me dejas margen para relajarme.`,
+        capablanca: `Muy fina ${san}. Mantienes el equilibrio con precisión quirúrgica.`,
+        morphy: `¡Excelente energía con ${san}! Así se lucha por la iniciativa.`,
+        stockfish_max: `${san}: jugada óptima encontrada.`,
+      };
+      return { mood: 'impressed', commentary: map[botId] };
+    }
+  }
+
+  if (isCheck) {
+    if (botId === 'tal') {
+      return { mood: 'intense', commentary: `¡${san} con jaque! Me gusta tu agresividad, pero mi rey sabe bailar.` };
+    }
+    if (botId === 'amenadiel') {
+      return { mood: 'intense', commentary: `Buen jaque con ${san}. Veamos cómo respondo para no perder el hilo.` };
+    }
+    return { mood: 'concerned', commentary: `¡Jaque con ${san}! Calculando la mejor respuesta defensiva…` };
+  }
+
+  if (isCastle) {
+    if (botId === 'amenadiel') {
+      return { mood: 'happy', commentary: `¡Excelente enroque! Rey a salvo y torre lista para entrar en juego.` };
+    }
+    if (botId === 'morphy') {
+      return { mood: 'calm', commentary: `Buen enroque. Ahora es cuando empieza la verdadera batalla central.` };
+    }
+  }
+
+  if (isCapture && botId === 'tal') {
+    return { mood: 'intense', commentary: `Aceptaste el reto con ${san}… ¡ahora la posición se vuelve eléctrica!` };
+  }
+
+  return null;
+}
+
+/**
+ * Realistic draw offer evaluation based on real Stockfish eval (from bot perspective).
+ */
+export function evaluateDrawOffer(
+  botId: BotId,
+  evalWhiteCp: number,
+  botColor: PieceColor,
+  ply: number
+): { accepted: boolean; mood: BotMood; reply: string } {
+  const botAdvantage = botColor === 'w' ? evalWhiteCp : -evalWhiteCp;
+
+  if (ply < 14) {
+    return {
+      accepted: false,
+      mood: 'intense',
+      reply:
+        botId === 'amenadiel'
+          ? 'Aún es muy pronto para firmar tablas; juguemos al menos el medio juego para aprender más.'
+          : 'La partida apenas comienza. ¡Sigamos luchando sobre el tablero!',
+    };
+  }
+
+  // Bot is clearly worse or dead equal in endgame
+  const threshold = botId === 'fischer' || botId === 'tal' ? -65 : botId === 'stockfish_max' ? -20 : 25;
+
+  if (botAdvantage <= threshold) {
+    const acceptMap: Record<BotId, string> = {
+      amenadiel: 'Has jugado una partida muy sólida. ¡Acepto las tablas con gusto!',
+      capablanca: 'La posición está completamente equilibrada y la técnica no da más. Tablas aceptadas.',
+      fischer: 'Bien luchado. No veo forma de romper tu defensa; acepto las tablas.',
+      tal: 'Incluso en el bosque oscuro hay momentos de paz. ¡Acepto las tablas!',
+      morphy: 'Has defendido con valor cada columna. Firmamos tablas dignas.',
+      stockfish_max: 'Evaluación equilibrada sin ventaja ganadora. Tablas aceptadas.',
+    };
+    return { accepted: true, mood: 'calm', reply: acceptMap[botId] };
+  }
+
+  const rejectMap: Record<BotId, string> = {
+    amenadiel: 'Todavía hay mucha lucha y recursos tácticos en esta posición. ¡Intenta defenderla un poco más!',
+    capablanca: 'Todavía tengo ventaja clara que merece ponerse a prueba en el tablero. Rechazo las tablas.',
+    fischer: 'De ninguna manera. Creo que tengo ventaja y pienso luchar hasta el final.',
+    tal: '¿Tablas ahora cuando el tablero está ardiendo? ¡De ninguna manera, seguimos jugando!',
+    morphy: 'Mis piezas aún tienen mucha vida y ataque por delante. ¡Seguimos!',
+    stockfish_max: 'Ventaja suficiente detectada por el motor. Oferta de tablas rechazada.',
+  };
+  return { accepted: false, mood: 'confident', reply: rejectMap[botId] };
 }

@@ -1,13 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Compass, Download, LayoutGrid, Swords, Users } from 'lucide-react';
+import { Compass, Download, LayoutGrid, Puzzle, Swords, Users } from 'lucide-react';
 import { BotArenaView } from './components/BotArenaView';
 import { OpeningExplorerView } from './components/OpeningExplorerView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { PgnAnalyzerView } from './components/PgnAnalyzerView';
 import { PlayerLookupView } from './components/PlayerLookupView';
+import { PuzzlesView } from './components/PuzzlesView';
+import { SplashScreen } from './components/SplashScreen';
 import { SAMPLE_GAMES } from './data/openings';
+import { loadLocalProgress, updatePreferences } from './services/localProgress';
 import { stockfishEngine } from './services/stockfishEngine';
-import type { AnalyzedMove, GameAnalysisSummary, ParsedGame } from './types/chess';
+import type {
+  AnalyzedMove,
+  GameAnalysisSummary,
+  ParsedGame,
+  UserPreferences,
+} from './types/chess';
 import {
   buildGameSummary,
   detectOpeningFromMoves,
@@ -15,7 +23,7 @@ import {
 } from './utils/chessHelpers';
 import { exportGameAnalysisToPdf } from './utils/pdfExporter';
 
-type WorkspaceView = 'analyzer' | 'bots' | 'players' | 'explorer';
+type WorkspaceView = 'analyzer' | 'bots' | 'puzzles' | 'players' | 'explorer';
 
 const NAV_ITEMS: Array<{
   id: WorkspaceView;
@@ -36,9 +44,15 @@ const NAV_ITEMS: Array<{
     icon: Swords,
   },
   {
+    id: 'puzzles',
+    desktopLabel: 'Puzles & Finales',
+    mobileLabel: 'Puzles',
+    icon: Puzzle,
+  },
+  {
     id: 'players',
     desktopLabel: 'Chess.com / Lichess',
-    mobileLabel: 'Jugadores',
+    mobileLabel: 'Cuentas',
     icon: Users,
   },
   {
@@ -52,7 +66,12 @@ const NAV_ITEMS: Array<{
 export default function App() {
   const initialParsed = useMemo(() => parsePgnGame(SAMPLE_GAMES[0].pgn), []);
 
+  const [showSplash, setShowSplash] = useState<boolean>(true);
   const [activeView, setActiveView] = useState<WorkspaceView>('analyzer');
+  const [preferences, setPreferences] = useState<UserPreferences>(
+    () => loadLocalProgress().preferences
+  );
+
   const [parsedGame, setParsedGame] = useState<ParsedGame>(initialParsed);
   const [analyzedMoves, setAnalyzedMoves] = useState<AnalyzedMove[]>([]);
   const [summary, setSummary] = useState<GameAnalysisSummary | null>(null);
@@ -60,6 +79,10 @@ export default function App() {
 
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const [quickPdfLoading, setQuickPdfLoading] = useState<boolean>(false);
+
+  const handleUpdatePreferences = (partial: Partial<UserPreferences>) => {
+    setPreferences(updatePreferences(partial));
+  };
 
   const handleLoadPgn = (pgn: string, _autoAnalyze = false, flipBoard = false) => {
     try {
@@ -114,9 +137,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#161512] text-[#F3F1EC]">
-      {/* Top Bar Contract: 3 Zones separated by gap-8 */}
+      {showSplash && <SplashScreen onDismiss={() => setShowSplash(false)} />}
+
+      {/* Top Bar Contract: 3 Zones separated by gap-6 */}
       <header className="md:sticky md:top-0 z-40 bg-[#1B1A17]/95 backdrop-blur-md border-b border-white/[0.08]">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
+        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
           {/* Zone 1: Single-line Brand Wordmark */}
           <a
             href="#top"
@@ -132,7 +157,7 @@ export default function App() {
           {/* Zone 2: Clean Separated Desktop Navigation Links */}
           <nav
             aria-label="Navegación principal"
-            className="hidden md:flex items-center gap-2 lg:gap-4"
+            className="hidden md:flex items-center gap-1 lg:gap-2"
           >
             {NAV_ITEMS.map((item) => {
               const active = activeView === item.id;
@@ -141,7 +166,7 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveView(item.id)}
-                  className={`relative px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-md ${
+                  className={`relative px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-md ${
                     active
                       ? 'text-[#F3F1EC] bg-white/[0.05]'
                       : 'text-[#B4B0A8] hover:text-[#F3F1EC] hover:bg-white/[0.03]'
@@ -204,6 +229,8 @@ export default function App() {
             analyzedMoves={analyzedMoves}
             summary={summary}
             flipped={flipped}
+            preferences={preferences}
+            onUpdatePreferences={handleUpdatePreferences}
             onFlipChange={setFlipped}
             onLoadPgn={(pgn, auto) => handleLoadPgn(pgn, auto, false)}
             onAnalysisComplete={(moves, sum) => {
@@ -216,9 +243,21 @@ export default function App() {
 
         {activeView === 'bots' && (
           <BotArenaView
+            preferences={preferences}
+            onUpdatePreferences={handleUpdatePreferences}
             onSendGameToAnalyzer={(pgn, playedAsBlack) => {
               handleLoadPgn(pgn, false, playedAsBlack);
             }}
+          />
+        )}
+
+        {activeView === 'puzzles' && (
+          <PuzzlesView
+            boardTheme={preferences.boardTheme}
+            pieceStyle={preferences.pieceStyle}
+            spanishNotation={preferences.spanishNotation}
+            soundEnabled={preferences.soundEnabled}
+            hapticsEnabled={preferences.hapticsEnabled}
           />
         )}
 
@@ -256,7 +295,7 @@ export default function App() {
         aria-label="Navegación móvil"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#1B1A17]/95 backdrop-blur-md border-t border-white/10 pb-safe"
       >
-        <div className="grid grid-cols-4 h-15">
+        <div className="grid grid-cols-5 h-15">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeView === item.id;
@@ -273,7 +312,7 @@ export default function App() {
                 }`}
               >
                 <Icon className="w-5 h-5" />
-                <span className="text-[11px] font-medium tracking-tight leading-none">
+                <span className="text-[10px] font-medium tracking-tight leading-none">
                   {item.mobileLabel}
                 </span>
               </button>
