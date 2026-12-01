@@ -113,7 +113,7 @@ jobs:
             - Analizador único estilo Chess.com con Stockfish 19 WASM y Libro Completo de Aperturas
             - Puzles Supervivencia, Entrenador de Coordenadas, Editor de Tablero y Anti-Trampas
           files: Ajedrez-Android.apk
-          overwrite: true
+          overwrite_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           
