@@ -81,6 +81,15 @@ const THEME_CONFIG: Record<
     coordLight: '#6D8A9E',
     coordDark: '#DEE3E6',
   },
+  marble: {
+    frameBg: '#1D1B19',
+    frameBorder: 'rgba(217, 164, 65, 0.35)',
+    light: '#F4F1EA',
+    dark: '#4D5D53',
+    highlight: 'rgba(217, 164, 65, 0.48)',
+    coordLight: '#4D5D53',
+    coordDark: '#F4F1EA',
+  },
 };
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -661,10 +670,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
                   {/* Animated Move Classification Badge */}
                   {showBadge && classification && (
-                    <div className="absolute top-0.5 right-0.5 z-30 pointer-events-none">
+                    <div className="absolute top-[3%] right-[3%] w-[30%] h-[30%] max-w-[18px] max-h-[18px] min-w-[12px] min-h-[12px] z-30 pointer-events-none">
                       <ClassificationBadge
                         classification={classification}
-                        size="sm"
+                        size="board"
                         animate
                         animateKey={`${lastMove?.from}-${lastMove?.to}-${fen}`}
                       />

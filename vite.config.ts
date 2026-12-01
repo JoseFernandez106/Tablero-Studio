@@ -23,10 +23,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Tablero Studio — Ajedrez y Stockfish 19',
-          short_name: 'Tablero',
+          name: 'Ajedrez — Online, Campeones y Stockfish 19',
+          short_name: 'Ajedrez',
           description:
-            'Analizador profesional de ajedrez con Stockfish 19, entrenador Amenadiel de aperturas, duelos contra leyendas y exportación PDF.',
+            'Ajedrez v1.0 con duelos online Bala/Blitz/Rápidas, todos los Campeones Mundiales, Amenadiel IA y Stockfish 19.',
           theme_color: '#161512',
           background_color: '#161512',
           display: 'standalone',

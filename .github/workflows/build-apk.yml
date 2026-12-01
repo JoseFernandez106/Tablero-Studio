@@ -1,4 +1,4 @@
-name: Compilar APK Android (Tablero Studio)
+name: Compilar APK Android (Ajedrez v1.0)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-android-apk:
-    name: Compilar APK Android
+    name: Compilar APK Android Ajedrez
     runs-on: ubuntu-latest
 
     steps:
@@ -30,6 +30,9 @@ jobs:
           java-version: '21'
 
       - name: Instalar dependencias y compilar web
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          VITE_APK_ALLOWED_PACKAGE: com.ajedrez.app
         run: |
           npm install
           npm run build
@@ -42,33 +45,84 @@ jobs:
           cp public/pwa-192x192.png android/app/src/main/res/mipmap-hdpi/ic_launcher.png || true
           cp public/pwa-512x512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
 
-      - name: Compilar APK Debug con Gradle
+      - name: Activar proteccion anti-manipulacion y ofuscacion R8 en Android
+        run: |
+          node -e '
+            const fs = require("fs");
+            const buildGradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(buildGradlePath, "utf8");
+            gradle = gradle.replace(/minifyEnabled\s+false/g, "minifyEnabled true\n            shrinkResources true");
+            fs.writeFileSync(buildGradlePath, gradle);
+          '
+
+      - name: Inyectar verificacion de integridad de paquete original (MainActivity)
+        run: |
+          python3 - << 'EOF'
+          import glob, os
+
+          files = glob.glob("android/app/src/main/java/**/MainActivity.*", recursive=True)
+          for f in files:
+              if f.endswith(".java"):
+                  with open(f, "r") as fh:
+                      code = fh.read()
+                  if "getPackageName()" not in code:
+                      inject = """
+    @Override
+    public void onCreate(android.os.Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (!"com.ajedrez.app".equals(getPackageName())) {
+            finishAffinity();
+            System.exit(0);
+        }
+    }
+"""
+                      code = code.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {" + inject)
+                      with open(f, "w") as fh:
+                          fh.write(code)
+          EOF
+
+      - name: Compilar APK Release (si hay Keystore en Secrets) o Debug firmado
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Renombrar APK generado
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk TableroStudio-Android.apk
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file=release.keystore \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            cp app/build/outputs/apk/release/app-release.apk ../Ajedrez-Android.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../Ajedrez-Android.apk
+          fi
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: TableroStudio-Android-APK
-          path: TableroStudio-Android.apk
+          name: Ajedrez-Android-APK
+          path: Ajedrez-Android.apk
           retention-days: 90
 
       - name: Publicar Release en GitHub con el APK
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-latest
-          name: Tablero Studio Android (APK)
+          tag_name: apk-v1.0
+          name: Ajedrez v1.0 (APK Android)
           body: |
-            Descarga directa de **Tablero Studio** para Android (`.apk`).
-            Incluye Stockfish 19 WASM integrado, entrenador Amenadiel de aperturas y duelos contra leyendas sin necesidad de depuración USB.
-          files: TableroStudio-Android.apk
+            Descarga oficial de **Ajedrez v1.0** para Android (`.apk`).
+            - Duelos Online PvP (Bala, Blitz, Rápidas) con Elo separado y Ranking Global
+            - Todos los Campeones Mundiales en su Elo máximo + Amenadiel IA (PRO)
+            - Analizador único estilo Chess.com con Stockfish 19 WASM y Libro Completo de Aperturas
+            - Puzles Supervivencia, Entrenador de Coordenadas, Editor de Tablero y Anti-Trampas
+          files: Ajedrez-Android.apk
           overwrite: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

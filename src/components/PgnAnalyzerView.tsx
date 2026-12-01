@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cpu,
+  Crown,
   FileCode2,
   FileUp,
   Flag,
@@ -56,6 +57,7 @@ import {
   playChessSound,
   triggerHaptic,
 } from '../utils/chessHelpers';
+import { AmenadielChatWidget } from './AmenadielChatWidget';
 import { CapturedPiecesStrip } from './CapturedPiecesStrip';
 import { ChessBoard, type BoardArrow } from './ChessBoard';
 import { ClassificationBadge } from './ClassificationBadge';
@@ -68,11 +70,16 @@ interface PgnAnalyzerViewProps {
   summary: GameAnalysisSummary | null;
   flipped: boolean;
   preferences: UserPreferences;
+  isPro: boolean;
+  isSignedIn: boolean;
+  onOpenPlans: () => void;
   onUpdatePreferences: (partial: Partial<UserPreferences>) => void;
   onFlipChange: (flipped: boolean) => void;
   onLoadPgn: (pgn: string, autoAnalyze?: boolean) => void;
   onAnalysisComplete: (moves: AnalyzedMove[], summary: GameAnalysisSummary) => void;
 }
+
+const UNIFIED_CHESSCOM_DEPTH = 13;
 
 type InspectorTab = 'review' | 'moves' | 'import';
 
@@ -89,12 +96,15 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
   summary,
   flipped,
   preferences,
+  isPro,
+  isSignedIn,
+  onOpenPlans,
   onUpdatePreferences,
   onFlipChange,
   onLoadPgn,
   onAnalysisComplete,
 }) => {
-  const { boardTheme, pieceStyle, spanishNotation, soundEnabled, hapticsEnabled, analysisDepth } =
+  const { boardTheme, pieceStyle, spanishNotation, soundEnabled, hapticsEnabled } =
     preferences;
 
   const [currentPly, setCurrentPly] = useState<number>(0);
@@ -340,7 +350,7 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
       const collected: AnalyzedMove[] = [];
       const results = await stockfishEngine.analyzeFullGame(
         parsedGame.moves,
-        analysisDepth,
+        UNIFIED_CHESSCOM_DEPTH,
         (move, pct) => {
           collected.push(move);
           setPartialAnalyzed([...collected]);
@@ -445,6 +455,10 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
   );
 
   const startRetryDrill = () => {
+    if (!isPro) {
+      onOpenPlans();
+      return;
+    }
     if (mistakesQueue.length === 0) return;
     const first = mistakesQueue[0];
     setRetryMode(true);
@@ -899,7 +913,14 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
 
             <select
               value={boardTheme}
-              onChange={(e) => onUpdatePreferences({ boardTheme: e.target.value as BoardTheme })}
+              onChange={(e) => {
+                const val = e.target.value as BoardTheme;
+                if (val === 'marble' && !isPro) {
+                  onOpenPlans();
+                  return;
+                }
+                onUpdatePreferences({ boardTheme: val });
+              }}
               aria-label="Tema del tablero"
               className="min-h-[40px] sm:min-h-[34px] bg-[#161512] text-xs text-[#F3F1EC] border border-white/12 rounded-md px-2 focus:outline-none focus:border-[#81B64C] cursor-pointer"
             >
@@ -907,6 +928,7 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
               <option value="walnut">Nogal Maestro</option>
               <option value="graphite">Grafito Pro</option>
               <option value="slate">Pizarra Azul</option>
+              <option value="marble">{isPro ? 'Mármol Imperial' : 'Mármol Imperial (PRO)'}</option>
             </select>
 
             <select
@@ -1194,29 +1216,15 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
               </div>
             </div>
 
-            {/* Launch Full Analysis Control */}
+            {/* Unified Chess.com-style Analyzer + Amenadiel IA */}
             <div className="p-3.5 rounded-lg bg-[#1B1A17] border border-white/[0.08] space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <h3 className="text-sm font-semibold text-[#F3F1EC]">
-                    Análisis Técnico Stockfish 19
-                  </h3>
-                  <p className="text-xs text-[#B4B0A8]">
-                    Precisión CAPS2, Elo estimado y reporte PDF
-                  </p>
-                </div>
-                <select
-                  value={analysisDepth}
-                  disabled={isAnalyzingGame}
-                  onChange={(e) => onUpdatePreferences({ analysisDepth: Number(e.target.value) })}
-                  aria-label="Profundidad de análisis"
-                  className="min-h-[38px] bg-[#2B2823] text-xs text-[#F3F1EC] border border-white/12 rounded-md px-2.5 focus:outline-none focus:border-[#81B64C]"
-                >
-                  <option value={10}>Rápido (Prof. 10)</option>
-                  <option value={12}>Estándar (Prof. 12)</option>
-                  <option value={15}>Profundo (Prof. 15)</option>
-                  <option value={18}>Maestro (Prof. 18)</option>
-                </select>
+              <div>
+                <h3 className="text-sm font-semibold text-[#F3F1EC]">
+                  Analizador Único de Partida
+                </h3>
+                <p className="text-xs text-[#B4B0A8]">
+                  Revisión rápida y precisa estilo Chess.com · Precisión CAPS2, errores y mejores jugadas
+                </p>
               </div>
 
               <button
@@ -1233,8 +1241,8 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                   {isAnalyzingGame
                     ? `Detener Análisis (${analysisProgress}%)`
                     : summary
-                      ? 'Reanalizar con Stockfish 19'
-                      : 'Analizar Partida con Stockfish 19'}
+                      ? 'Reanalizar Partida'
+                      : 'Analizar Partida'}
                 </span>
               </button>
 
@@ -1252,6 +1260,20 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Interactive Amenadiel IA Chat (Zero outer scroll, internal container) */}
+            <AmenadielChatWidget
+              isPro={isPro}
+              isSignedIn={isSignedIn}
+              fen={currentFen}
+              pgnMoves={parsedGame.moves.slice(0, currentPly).map((m) => m.san).join(' ')}
+              evalLabel={formatEvalLabel(barEvalCp, barMate)}
+              bestMoveSan={activeAnalyzedMove?.bestMoveSan || liveLines[0]?.pvSan[0]}
+              playerColor={flipped ? 'b' : 'w'}
+              context="analyzer"
+              onOpenPlans={onOpenPlans}
+              compact
+            />
 
             {/* Eval Chart */}
             <EvalChart
@@ -1271,8 +1293,14 @@ export const PgnAnalyzerView: React.FC<PgnAnalyzerViewProps> = ({
                   >
                     <Target className="w-4 h-4" />
                     <span>
-                      Reintentar Errores ({mistakesQueue.length} momentos clave)
+                      Practicar mis errores ({mistakesQueue.length} momentos clave)
                     </span>
+                    {!isPro && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#D9A441]/18 text-[#E8BC66] border border-[#D9A441]/35 text-[9px] font-bold">
+                        <Crown className="w-2.5 h-2.5" />
+                        PRO
+                      </span>
+                    )}
                   </button>
                 )}
 

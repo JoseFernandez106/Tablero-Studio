@@ -16,12 +16,14 @@ import {
   History,
   Lightbulb,
   ListOrdered,
+  Lock,
   MoreHorizontal,
   Play,
   RotateCcw,
   Search,
   ShieldAlert,
   Shuffle,
+  Sparkles,
   Swords,
   Trash2,
   Undo2,
@@ -30,8 +32,9 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { OPENING_CATALOG, type OpeningCategory } from '../data/openings';
+import { OPENING_CATALOG, type OpeningCategory, type OpeningEntry } from '../data/openings';
 import {
+  ALL_CHAMPION_BOT_IDS,
   BOT_MOOD_LABELS,
   BOT_PROFILES,
   computeBotMove,
@@ -39,6 +42,12 @@ import {
   reactToPlayerMove,
   type BotId,
 } from '../services/botEngine';
+import {
+  isProActive,
+  recordFischerAppealOutcome,
+  saveCloudGame,
+} from '../services/cloudService';
+import { evaluateFischerAppeal, type FischerAppealVerdict } from '../services/fairPlay';
 import {
   deleteSavedGame,
   loadLocalProgress,
@@ -56,9 +65,11 @@ import type {
   ParsedMove,
   PieceColor,
   PieceStyle,
+  PublicProfile,
   SavedGameRecord,
   TimeControlId,
   UserPreferences,
+  UserPrivate,
 } from '../types/chess';
 import {
   CLASSIFICATION_META,
@@ -72,6 +83,7 @@ import {
   triggerHaptic,
 } from '../utils/chessHelpers';
 import { generatePositionalCoachReport } from '../utils/positionalCoach';
+import { AmenadielChatWidget } from './AmenadielChatWidget';
 import { CapturedPiecesStrip } from './CapturedPiecesStrip';
 import { ChessBoard, type BoardArrow, type QueuedPremove } from './ChessBoard';
 import { ClassificationBadge } from './ClassificationBadge';
@@ -79,8 +91,15 @@ import { EvalBar } from './EvalBar';
 
 interface BotArenaViewProps {
   preferences: UserPreferences;
+  profile: PublicProfile | null;
+  priv: UserPrivate | null;
+  appealMode?: boolean;
+  onExitAppeal?: () => void;
+  onAppealResolved?: () => void;
+  onOpenPlans: () => void;
   onUpdatePreferences: (partial: Partial<UserPreferences>) => void;
   onSendGameToAnalyzer: (pgn: string, playedAsBlack: boolean) => void;
+  onImmersiveChange?: (immersive: boolean) => void;
 }
 
 interface ArenaMoveRecord {
@@ -109,8 +128,6 @@ const OPENING_CATEGORIES: Array<'Todas' | OpeningCategory> = [
   'Flanco e Irregulares',
 ];
 
-const LEGEND_BOT_IDS: BotId[] = ['fischer', 'capablanca', 'tal', 'morphy', 'stockfish_max'];
-
 const TIME_CONTROLS: Array<{ id: TimeControlId; label: string; baseSec: number; incSec: number }> = [
   { id: 'none', label: 'Sin reloj', baseSec: 0, incSec: 0 },
   { id: '1+0', label: '1+0 Bala', baseSec: 60, incSec: 0 },
@@ -127,10 +144,18 @@ function formatClock(totalSeconds: number): string {
 
 export const BotArenaView: React.FC<BotArenaViewProps> = ({
   preferences,
+  profile,
+  priv,
+  appealMode = false,
+  onExitAppeal,
+  onAppealResolved,
+  onOpenPlans,
   onUpdatePreferences,
   onSendGameToAnalyzer,
+  onImmersiveChange,
 }) => {
   const { boardTheme, pieceStyle, spanishNotation, soundEnabled, hapticsEnabled } = preferences;
+  const userHasPro = isProActive(profile);
 
   // Stage: Lobby | VS Intro | Match
   const [viewMode, setViewMode] = useState<'lobby' | 'vs' | 'match'>('lobby');
@@ -141,6 +166,15 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
   const [trainingMode, setTrainingMode] = useState<boolean>(true);
   const [timeControl, setTimeControl] = useState<TimeControlId>('none');
   const [autoFlip2P, setAutoFlip2P] = useState<boolean>(false);
+  const [studyOpeningModal, setStudyOpeningModal] = useState<OpeningEntry | null>(null);
+  const [studyPly, setStudyPly] = useState<number>(0);
+
+  // Appeal evaluation state (Bobby Fischer fair-play test)
+  const [appealVerdict, setAppealVerdict] = useState<FischerAppealVerdict | null>(null);
+  const [appealEvaluating, setAppealEvaluating] = useState<boolean>(false);
+  const appealTabSwitchesRef = useRef<number>(0);
+  const appealMoveDurationsRef = useRef<number[]>([]);
+  const appealTurnStartRef = useRef<number>(Date.now());
 
   // Local Persistent Progress
   const [legendMedals, setLegendMedals] = useState<Partial<Record<BotId, LegendMedalStats>>>(
@@ -208,6 +242,12 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
   const lowClockWarnedRef = useRef<{ w: boolean; b: boolean }>({ w: false, b: false });
 
   const isLocal2P = opponentMode === 'local2p';
+  const effectiveTrainingMode = trainingMode && !appealMode;
+
+  useEffect(() => {
+    onImmersiveChange?.(viewMode !== 'lobby');
+    return () => onImmersiveChange?.(false);
+  }, [viewMode, onImmersiveChange]);
 
   useEffect(() => {
     queuedPremoveRef.current = queuedPremove;
@@ -231,7 +271,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
       return (
         o.name.toLowerCase().includes(q) ||
         o.eco.toLowerCase().includes(q) ||
-        o.summary.toLowerCase().includes(q)
+        (o.summary || '').toLowerCase().includes(q)
       );
     });
   }, [openingSearch, openingCategory]);
@@ -242,6 +282,18 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
   const isGameOver = isBoardGameOver || manualTermination !== null;
   const isPlayerTurn =
     viewMode === 'match' && !isGameOver && (isLocal2P || turn === playerColor);
+
+  // Track visibility changes & move timing during active Fischer Appeal match
+  useEffect(() => {
+    if (!appealMode || viewMode !== 'match' || isGameOver) return;
+    const onVisibility = () => {
+      if (document.hidden) {
+        appealTabSwitchesRef.current += 1;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [appealMode, viewMode, isGameOver]);
 
   const flipped = useMemo(() => {
     if (isLocal2P) {
@@ -330,12 +382,12 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
       const openingHeader = selectedOpening
         ? `[ECO "${selectedOpening.eco}"]\n[Opening "${selectedOpening.name}"]\n`
         : '';
-      return `[Event "${isLocal2P ? 'Duelo Local 2J' : 'Duelo'} — Tablero Studio"]\n[White "${whiteName}"]\n[Black "${blackName}"]\n[Result "${resultTag}"]\n${openingHeader}\n${moveTokens.join(' ')} ${resultTag}`;
+      return `[Event "${isLocal2P ? 'Duelo Local 2J' : appealMode ? 'Apelación Oficial Fair Play' : 'Duelo'} — Ajedrez"]\n[White "${whiteName}"]\n[Black "${blackName}"]\n[Result "${resultTag}"]\n${openingHeader}\n${moveTokens.join(' ')} ${resultTag}`;
     },
-    [selectedBot, isLocal2P, playerColor, history, selectedOpening]
+    [selectedBot, isLocal2P, appealMode, playerColor, history, selectedOpening]
   );
 
-  // Record Legend Medal + Save Completed Game once per finished match
+  // Record Legend Medal + Save Completed Game once per finished match (+ Fischer Appeal check)
   useEffect(() => {
     if (viewMode !== 'match' || !gameResultInfo || recordedMatchRef.current || history.length === 0) {
       return;
@@ -370,6 +422,72 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
       openingName: selectedOpening?.name,
     });
     setSavedGames(updatedHistory);
+
+    if (profile && !isLocal2P) {
+      void saveCloudGame({
+        ownerUid: profile.uid,
+        whiteUid: playerColor === 'w' ? profile.uid : `bot:${selectedBot}`,
+        blackUid: playerColor === 'b' ? profile.uid : `bot:${selectedBot}`,
+        whiteName: playerColor === 'w' ? profile.displayName : botProfile.name,
+        blackName: playerColor === 'b' ? profile.displayName : botProfile.name,
+        mode: appealMode ? 'appeal' : 'bot',
+        timeControl,
+        result: gameResultInfo.result,
+        winner:
+          gameResultInfo.playerOutcome === 'win'
+            ? playerColor
+            : gameResultInfo.playerOutcome === 'draw'
+              ? 'draw'
+              : playerColor === 'w'
+                ? 'b'
+                : 'w',
+        pgn,
+        eco: selectedOpening?.eco || '',
+        openingName: selectedOpening?.name || `Vs ${botProfile.name}`,
+        accuracyWhite: 0,
+        accuracyBlack: 0,
+      }).catch(() => {});
+    }
+
+    if (appealMode && selectedBot === 'fischer' && profile) {
+      setAppealEvaluating(true);
+      setAppealVerdict(null);
+      void (async () => {
+        try {
+          const verdict = await evaluateFischerAppeal({
+            pgn,
+            playerColor,
+            outcome: gameResultInfo.playerOutcome,
+            skillLevel: profile.skillLevel,
+            telemetry: {
+              tabSwitches: appealTabSwitchesRef.current,
+              moveDurationsMs: appealMoveDurationsRef.current,
+            },
+          });
+          await recordFischerAppealOutcome({
+            uid: profile.uid,
+            prevAttempts: priv?.appealAttempts || 0,
+            passed: verdict.passed,
+          });
+          setAppealVerdict(verdict);
+          if (verdict.passed) {
+            onAppealResolved?.();
+          }
+        } catch (err) {
+          setAppealVerdict({
+            passed: false,
+            accuracy: 0,
+            acpl: 0,
+            tabSwitches: appealTabSwitchesRef.current,
+            verdictTitle: 'No se pudo completar la evaluación',
+            amenadielVerdict:
+              err instanceof Error ? err.message : 'Intenta nuevamente verificar tu partida ante Fischer.',
+          });
+        } finally {
+          setAppealEvaluating(false);
+        }
+      })();
+    }
   }, [
     viewMode,
     gameResultInfo,
@@ -379,10 +497,23 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
     isLocal2P,
     playerColor,
     selectedOpening,
+    profile,
+    priv?.appealAttempts,
+    appealMode,
+    timeControl,
+    onAppealResolved,
   ]);
 
   const startArenaSession = useCallback(
-    (mode: MatchOpponent, skipIntro = false) => {
+    (mode: MatchOpponent, skipIntro = false, forceAppeal = false) => {
+      if (mode !== 'local2p' && !forceAppeal && !appealMode) {
+        const botMeta = BOT_PROFILES[mode];
+        if (botMeta.isProOnly && !userHasPro) {
+          onOpenPlans();
+          return;
+        }
+      }
+
       botAbortRef.current?.abort();
       coachAbortRef.current?.abort();
       stockfishEngine.stopCurrent();
@@ -400,7 +531,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
       let resolvedColor: PieceColor = 'w';
       if (mode !== 'local2p') {
         if (opening) {
-          resolvedColor = opening.side;
+          resolvedColor = opening.side || 'w';
         } else if (colorPref === 'random') {
           resolvedColor = Math.random() < 0.5 ? 'w' : 'b';
         } else {
@@ -408,16 +539,29 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
         }
       }
 
-      const tc = TIME_CONTROLS.find((t) => t.id === timeControl) || TIME_CONTROLS[0];
+      const tc = TIME_CONTROLS.find((t) => t.id === (forceAppeal ? '10+0' : timeControl)) || TIME_CONTROLS[0];
+      if (forceAppeal) {
+        setTimeControl('10+0');
+        setTrainingMode(false);
+      }
+
       const initialMsg =
         mode === 'local2p'
           ? 'Modo presencial 2 Jugadores: pasen el dispositivo tras cada jugada.'
-          : opening
-            ? `Practicaremos ${opening.eco}, ${opening.name}. ${opening.summary}`
-            : BOT_PROFILES[mode].greeting;
+          : forceAppeal
+            ? 'Prueba de Apelación Oficial: demuestra tu nivel real frente a Bobby Fischer sin cambiar de pantalla ni usar ayudas.'
+            : opening
+              ? `Practicaremos ${opening.eco}, ${opening.name}. ${opening.summary || ''}`
+              : BOT_PROFILES[mode].greeting;
 
       recordedMatchRef.current = false;
       lowClockWarnedRef.current = { w: false, b: false };
+      appealTabSwitchesRef.current = 0;
+      appealMoveDurationsRef.current = [];
+      appealTurnStartRef.current = Date.now();
+      setAppealVerdict(null);
+      setAppealEvaluating(false);
+
       setPlayerColor(resolvedColor);
       setManualFlip(false);
       setFen(DEFAULT_FEN);
@@ -449,8 +593,15 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
         setViewMode('vs');
       }
     },
-    [selectedOpeningId, colorPref, timeControl, soundEnabled]
+    [selectedOpeningId, colorPref, timeControl, soundEnabled, appealMode, userHasPro, onOpenPlans]
   );
+
+  // Auto-launch monitored Fischer appeal duel when appealMode flips to true
+  useEffect(() => {
+    if (appealMode) {
+      startArenaSession('fischer', true, true);
+    }
+  }, [appealMode, startArenaSession]);
 
   // Brief ~1.1s VS Intro Banner auto-transition
   useEffect(() => {
@@ -517,6 +668,9 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
     setQueuedPremove(null);
     setBotThinking(false);
     setViewMode('lobby');
+    if (appealMode) {
+      onExitAppeal?.();
+    }
   };
 
   // Trigger Bot Turn automatically
@@ -597,6 +751,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
         setEvalWhiteCp(res.evalWhiteCp);
         setMateWhite(res.mateWhite);
         setBotThinking(false);
+        appealTurnStartRef.current = Date.now();
 
         const pending = queuedPremoveRef.current;
         if (pending && !nextChess.isGameOver()) {
@@ -649,9 +804,9 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
     timeControl,
   ]);
 
-  // Evaluate active player's turn position in Training Mode
+  // Evaluate active player's turn position in Training Mode (disabled during Appeal)
   useEffect(() => {
-    if (viewMode !== 'match' || !trainingMode || !isPlayerTurn || botThinking || isLocal2P) return;
+    if (viewMode !== 'match' || !effectiveTrainingMode || !isPlayerTurn || botThinking || isLocal2P) return;
 
     coachAbortRef.current?.abort();
     const controller = new AbortController();
@@ -684,12 +839,12 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [viewMode, trainingMode, isPlayerTurn, botThinking, isLocal2P, fen]);
+  }, [viewMode, effectiveTrainingMode, isPlayerTurn, botThinking, isLocal2P, fen]);
 
   const coachReport = useMemo(() => {
-    if (viewMode !== 'match' || !trainingMode || isLocal2P) return null;
+    if (viewMode !== 'match' || !effectiveTrainingMode || isLocal2P) return null;
     return generatePositionalCoachReport(fen, playerColor, history.length, playerPreLines);
-  }, [viewMode, trainingMode, isLocal2P, fen, playerColor, history.length, playerPreLines]);
+  }, [viewMode, effectiveTrainingMode, isLocal2P, fen, playerColor, history.length, playerPreLines]);
 
   const executePlayerMove = (
     from: string,
@@ -723,6 +878,12 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
       } else {
         playChessSound('move', soundEnabled);
         triggerHaptic('move', hapticsEnabled);
+      }
+
+      // Record human move timing for appeal fair-play check
+      if (appealMode) {
+        const elapsed = Date.now() - appealTurnStartRef.current;
+        if (elapsed > 0) appealMoveDurationsRef.current.push(elapsed);
       }
 
       // Apply increment
@@ -777,7 +938,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
         }
       }
 
-      if (!isLocal2P && trainingMode && !fenOverride && playerPreLines.length > 0) {
+      if (!isLocal2P && effectiveTrainingMode && !fenOverride && playerPreLines.length > 0) {
         const preBest = playerPreLines[0];
         const preBestUci = preBest?.pvUci[0] || uci;
         const preBestSan = preBest?.pvSan[0] || moved.san;
@@ -895,7 +1056,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
   };
 
   const handleUndo = () => {
-    if (botThinking || history.length === 0 || isGameOver) return;
+    if (appealMode || botThinking || history.length === 0 || isGameOver) return;
     botAbortRef.current?.abort();
     coachAbortRef.current?.abort();
     stockfishEngine.stopCurrent();
@@ -994,7 +1155,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
   };
 
   const handleQuickHint = () => {
-    if (!trainingMode || isLocal2P) return;
+    if (!effectiveTrainingMode || isLocal2P) return;
     if (!showInlineHintStrip || hintTier === 0) {
       setShowInlineHintStrip(true);
       setHintTier(2);
@@ -1005,7 +1166,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
   };
 
   const hintArrows = useMemo<BoardArrow[]>(() => {
-    if (viewMode !== 'match' || isLocal2P) return [];
+    if (viewMode !== 'match' || isLocal2P || appealMode) return [];
     if (selectedBot === 'amenadiel' && theoryStatus?.stillInBook && theoryStatus.expectedNextSan && hintTier >= 2) {
       try {
         const tmp = new Chess(fen);
@@ -1015,11 +1176,11 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
         // fallback
       }
     }
-    if (!trainingMode || hintTier < 2 || !coachReport?.hintBestMoveUci) return [];
+    if (!effectiveTrainingMode || hintTier < 2 || !coachReport?.hintBestMoveUci) return [];
     const uci = coachReport.hintBestMoveUci;
     if (uci.length < 4) return [];
     return [{ from: uci.slice(0, 2), to: uci.slice(2, 4), color: 'emerald' }];
-  }, [viewMode, isLocal2P, selectedBot, theoryStatus, fen, trainingMode, hintTier, coachReport?.hintBestMoveUci]);
+  }, [viewMode, isLocal2P, appealMode, selectedBot, theoryStatus, fen, effectiveTrainingMode, hintTier, coachReport?.hintBestMoveUci]);
 
   const lastMove = history.length > 0 ? history[history.length - 1] : null;
   const materialDiff = useMemo(() => {
@@ -1132,7 +1293,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
               })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[270px] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[300px] overflow-y-auto pr-1">
               <button
                 type="button"
                 onClick={() => {
@@ -1155,19 +1316,29 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                 </p>
               </button>
 
-              {filteredOpenings.map((op) => {
-                const active = selectedBot === 'amenadiel' && selectedOpeningId === op.id;
-                const mastered = masteredOpenings.includes(op.id);
+              {filteredOpenings.map((op, idx) => {
+                const opKey = op.id || `${op.eco}-${idx}`;
+                const active = selectedBot === 'amenadiel' && selectedOpeningId === opKey;
+                const mastered = masteredOpenings.includes(opKey);
                 return (
-                  <button
-                    key={op.id}
-                    type="button"
+                  <div
+                    key={opKey}
                     onClick={() => {
                       setOpponentMode('amenadiel');
                       setSelectedBot('amenadiel');
-                      setSelectedOpeningId(op.id);
+                      setSelectedOpeningId(opKey);
                     }}
-                    className={`text-left p-3 rounded-lg border transition-colors cursor-pointer space-y-1 ${
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setOpponentMode('amenadiel');
+                        setSelectedBot('amenadiel');
+                        setSelectedOpeningId(opKey);
+                      }
+                    }}
+                    className={`text-left p-3 rounded-lg border transition-colors cursor-pointer space-y-1.5 ${
                       active
                         ? 'bg-[#2B2823] border-[#81B64C]'
                         : 'bg-[#1B1A17] border-white/[0.07] hover:border-white/20'
@@ -1182,12 +1353,21 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                         {op.eco}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] text-[#B4B0A8]">
-                      <span>{op.side === 'w' ? 'Con Blancas' : 'Con Negras'}</span>
-                      <span aria-hidden="true">·</span>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#B4B0A8]">
                       <span className="font-mono truncate text-[#7D7970]">{op.moves}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setStudyOpeningModal(op);
+                          setStudyPly(0);
+                        }}
+                        className="px-2 py-0.5 rounded bg-[#81B64C]/18 hover:bg-[#81B64C]/30 text-[#95C662] text-[10px] font-semibold shrink-0 cursor-pointer"
+                      >
+                        Estudiar
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -1198,18 +1378,22 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="font-display font-bold text-base sm:text-lg text-[#F3F1EC]">
-              Leyendas del Ajedrez, Motor y Duelo Presencial
+              Todos los Campeones Mundiales, Tal (Gratis) y Stockfish 19
             </h2>
             <span className="text-xs text-[#B4B0A8]">
-              Tus victorias y tablas se guardan como medallas locales
+              Mikhail Tal, Amenadiel y Stockfish son 100% gratis · PRO desbloquea a todos los Campeones
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {LEGEND_BOT_IDS.map((id) => {
+            {ALL_CHAMPION_BOT_IDS.map((id) => {
               const bot = BOT_PROFILES[id];
               const active = opponentMode === id;
               const stats = legendMedals[id];
+              const isLocked = Boolean(bot.isProOnly && !userHasPro);
+              const isFreeAppeal = id === 'fischer' && (profile?.banned || priv?.appealStatus === 'eligible');
+              const effectivelyLocked = isLocked && !isFreeAppeal;
+
               return (
                 <div
                   key={id}
@@ -1240,15 +1424,28 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                       className="w-16 h-16 rounded-xl object-cover shrink-0 border border-white/15 bg-[#161512]"
                     />
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-display font-bold text-sm sm:text-base text-[#F3F1EC] truncate">
-                          {bot.name}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <h3 className="font-display font-bold text-sm text-[#F3F1EC] truncate flex items-center gap-1.5">
+                          <span className="truncate">{bot.name}</span>
+                          {bot.isProOnly && !isFreeAppeal && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#D9A441]/18 text-[#E8BC66] border border-[#D9A441]/35 text-[9px] font-bold shrink-0">
+                              <Crown className="w-2.5 h-2.5" />
+                              PRO
+                            </span>
+                          )}
+                          {isFreeAppeal && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#81B64C]/25 text-[#95C662] text-[9px] font-bold shrink-0">
+                              APELACIÓN
+                            </span>
+                          )}
                         </h3>
                         <span className="font-mono tabular-nums text-xs font-bold text-[#D9A441] shrink-0">
                           {bot.elo}
                         </span>
                       </div>
-                      <p className="text-[11px] font-medium text-[#95C662]">{bot.subtitle}</p>
+                      <p className="text-[11px] font-medium text-[#95C662]">
+                        {bot.era} · {bot.subtitle}
+                      </p>
                       <p className="text-xs text-[#B4B0A8] leading-relaxed">{bot.styleSummary}</p>
                     </div>
                   </div>
@@ -1264,7 +1461,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                         </span>
                       ) : (
                         <span className="text-[#7D7970]">
-                          {active ? 'Rival seleccionado' : 'Sin duelo aún'}
+                          {effectivelyLocked ? 'Disponible en Plan PRO' : active ? 'Rival seleccionado' : 'Sin duelo aún'}
                         </span>
                       )}
                     </div>
@@ -1272,16 +1469,22 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        startArenaSession(id);
+                        if (effectivelyLocked) {
+                          onOpenPlans();
+                        } else {
+                          startArenaSession(id, false, isFreeAppeal);
+                        }
                       }}
                       className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                        active
-                          ? 'bg-[#81B64C] hover:bg-[#93C75D] text-white'
-                          : 'bg-[#2C2925] hover:bg-[#81B64C] text-[#F3F1EC] hover:text-white'
+                        effectivelyLocked
+                          ? 'bg-[#D9A441]/18 hover:bg-[#D9A441]/30 text-[#E8BC66] border border-[#D9A441]/40'
+                          : active
+                            ? 'bg-[#81B64C] hover:bg-[#93C75D] text-white'
+                            : 'bg-[#2C2925] hover:bg-[#81B64C] text-[#F3F1EC] hover:text-white'
                       }`}
                     >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>Jugar</span>
+                      {effectivelyLocked ? <Lock className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                      <span>{effectivelyLocked ? 'Desbloquear' : 'Jugar'}</span>
                     </button>
                   </div>
                 </div>
@@ -1508,6 +1711,114 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
             </div>
           </section>
         )}
+
+        {/* Free Interactive Opening Book Study Modal */}
+        {studyOpeningModal && (
+          <div
+            onClick={() => setStudyOpeningModal(null)}
+            className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-lg w-full rounded-2xl bg-[#211F1C] border border-white/15 p-5 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-mono text-[#D9A441]">
+                    {studyOpeningModal.eco} · {studyOpeningModal.category || 'Apertura ECO'}
+                  </span>
+                  <h3 className="font-display font-bold text-base text-[#F3F1EC]">
+                    {studyOpeningModal.name}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStudyOpeningModal(null)}
+                  className="p-1.5 rounded-lg bg-white/5 text-[#B4B0A8]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {(() => {
+                const sans = studyOpeningModal.moves.split(' ').filter(Boolean);
+                const c = new Chess();
+                const clampedPly = Math.min(studyPly, sans.length);
+                let lastM: { from: string; to: string } | null = null;
+                for (let i = 0; i < clampedPly; i++) {
+                  try {
+                    const mv = c.move(sans[i]);
+                    if (mv) lastM = { from: mv.from, to: mv.to };
+                  } catch {
+                    break;
+                  }
+                }
+                return (
+                  <div className="space-y-3">
+                    <div className="max-w-[320px] mx-auto">
+                      <ChessBoard
+                        fen={c.fen()}
+                        flipped={studyOpeningModal.side === 'b'}
+                        theme={boardTheme}
+                        pieceStyle={pieceStyle}
+                        lastMove={lastM}
+                        interactive={false}
+                      />
+                    </div>
+                    <p className="text-xs text-[#DFDCD4] bg-[#161512] border border-white/10 rounded-lg p-3 leading-relaxed">
+                      {studyOpeningModal.summary || 'Estudia la secuencia exacta jugada a jugada antes de practicarla contra Amenadiel.'}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
+                      {sans.map((s, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setStudyPly(idx + 1)}
+                          className={`px-2 py-1 rounded cursor-pointer ${
+                            clampedPly === idx + 1
+                              ? 'bg-[#81B64C] text-white font-bold'
+                              : 'bg-[#161512] text-[#C8C3BA] hover:bg-white/10'
+                          }`}
+                        >
+                          {idx % 2 === 0 ? `${Math.floor(idx / 2) + 1}. ` : ''}
+                          {formatSanDisplay(s, spanishNotation)}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setStudyPly((p) => Math.max(0, p - 1))}
+                        className="min-h-[40px] rounded-xl bg-[#2B2823] text-xs font-semibold text-[#F3F1EC]"
+                      >
+                        Anterior
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStudyPly((p) => Math.min(sans.length, p + 1))}
+                        className="min-h-[40px] rounded-xl bg-[#2B2823] text-xs font-semibold text-[#F3F1EC]"
+                      >
+                        Siguiente
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetId = studyOpeningModal.id || 'free';
+                          setSelectedOpeningId(targetId);
+                          setStudyOpeningModal(null);
+                          startArenaSession('amenadiel');
+                        }}
+                        className="min-h-[40px] rounded-xl bg-[#81B64C] hover:bg-[#93C75D] text-xs font-semibold text-white"
+                      >
+                        Practicar
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1597,7 +1908,12 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {!isLocal2P && (
+          {appealMode && (
+            <span className="px-2 py-1 rounded bg-[#D9A441]/20 border border-[#D9A441]/45 text-[10px] font-bold text-[#F3D89B] whitespace-nowrap">
+              Apelación Fair Play
+            </span>
+          )}
+          {!isLocal2P && !appealMode && (
             <button
               type="button"
               onClick={() => setTrainingMode((v) => !v)}
@@ -1708,7 +2024,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
 
           {/* Board Container Constrained to Remaining Viewport Height */}
           <div className="flex-1 min-h-0 flex items-center justify-center gap-1.5 sm:gap-2.5">
-            {trainingMode && !isLocal2P && (
+            {effectiveTrainingMode && !isLocal2P && (
               <div className="h-full max-h-[min(86vw,calc(100dvh-285px))] lg:max-h-[min(100%,calc(100dvh-245px))] flex items-stretch">
                 <EvalBar evalCp={evalWhiteCp} mate={mateWhite} flipped={flipped} />
               </div>
@@ -1721,7 +2037,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                 pieceStyle={pieceStyle}
                 lastMove={lastMove ? { from: lastMove.from, to: lastMove.to } : null}
                 classification={
-                  trainingMode && !isLocal2P ? lastMove?.classification ?? null : null
+                  effectiveTrainingMode && !isLocal2P ? lastMove?.classification ?? null : null
                 }
                 arrows={hintArrows}
                 interactive={isPlayerTurn && !botThinking}
@@ -1734,7 +2050,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
           </div>
 
           {/* Inline Instant Hint / Premove Micro-Strip (Zero Scroll!) */}
-          {showInlineHintStrip && trainingMode && !isLocal2P && coachReport && (
+          {showInlineHintStrip && effectiveTrainingMode && !isLocal2P && coachReport && (
             <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#1E2719] border border-[#81B64C]/45 text-xs text-[#E4F0D9]">
               <span className="truncate">
                 <strong className="font-mono text-[#95C662]">
@@ -1833,7 +2149,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
             {!isLocal2P ? (
               <button
                 type="button"
-                disabled={!trainingMode || !isPlayerTurn || botThinking}
+                disabled={!effectiveTrainingMode || !isPlayerTurn || botThinking}
                 onClick={handleQuickHint}
                 className={`min-h-[44px] rounded-xl border text-[11px] font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer disabled:opacity-35 transition-colors ${
                   showInlineHintStrip
@@ -1866,7 +2182,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
 
             <button
               type="button"
-              onClick={() => startArenaSession(opponentMode, true)}
+              onClick={() => startArenaSession(opponentMode, true, appealMode)}
               className="hidden lg:flex min-h-[44px] rounded-xl bg-[#211F1C] border border-white/[0.09] text-xs font-semibold text-[#F3F1EC] items-center justify-center gap-1.5 cursor-pointer hover:bg-[#2B2823]"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
@@ -1875,7 +2191,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
 
             <button
               type="button"
-              disabled={botThinking || history.length === 0 || isGameOver}
+              disabled={appealMode || botThinking || history.length === 0 || isGameOver}
               onClick={handleUndo}
               className="min-h-[44px] rounded-xl bg-[#211F1C] border border-white/[0.09] text-[11px] font-semibold text-[#F3F1EC] flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer disabled:opacity-35 hover:bg-[#2B2823]"
             >
@@ -1990,7 +2306,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
             </div>
           )}
 
-          {trainingMode && !isLocal2P && coachReport && (
+          {effectiveTrainingMode && !isLocal2P && coachReport && (
             <div className="rounded-xl bg-[#211F1C] border border-white/[0.09] p-4 space-y-3.5">
               <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
                 <div className="flex items-center gap-2">
@@ -2092,11 +2408,30 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
             </div>
           )}
 
-          {!trainingMode && !isLocal2P && (
+          {!effectiveTrainingMode && !isLocal2P && (
             <div className="rounded-xl bg-[#211F1C] border border-white/[0.09] p-4 flex items-center gap-3 text-xs text-[#B4B0A8]">
               <AlertTriangle className="w-4 h-4 text-[#D9A441] shrink-0" />
-              <span>Modo Torneo Puro activo: pistas y barra de evaluación desactivadas.</span>
+              <span>
+                {appealMode
+                  ? 'Prueba oficial contra Bobby Fischer: pistas desactivadas para validar tu juego limpio.'
+                  : 'Modo Torneo Puro activo: pistas y barra de evaluación desactivadas.'}
+              </span>
             </div>
+          )}
+
+          {!isLocal2P && !appealMode && (
+            <AmenadielChatWidget
+              isPro={userHasPro}
+              isSignedIn={Boolean(profile)}
+              fen={fen}
+              pgnMoves={history.map((h) => h.san).join(' ')}
+              evalLabel={coachReport?.evalLabel}
+              bestMoveSan={coachReport?.hintBestMoveSan}
+              playerColor={playerColor}
+              context="match"
+              onOpenPlans={onOpenPlans}
+              compact
+            />
           )}
 
           {/* Moves List Card */}
@@ -2227,8 +2562,26 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                     </>
                   ) : (
                     <p className="text-[#B4B0A8]">
-                      Activa el Asistente Táctico para ver análisis y planes en tiempo real.
+                      {appealMode
+                        ? 'En apelación oficial las pistas de ayuda están desactivadas.'
+                        : 'Activa el Asistente Táctico para ver análisis y planes en tiempo real.'}
                     </p>
+                  )}
+                  {!isLocal2P && !appealMode && (
+                    <div className="pt-2">
+                      <AmenadielChatWidget
+                        isPro={userHasPro}
+                        isSignedIn={Boolean(profile)}
+                        fen={fen}
+                        pgnMoves={history.map((h) => h.san).join(' ')}
+                        evalLabel={coachReport?.evalLabel}
+                        bestMoveSan={coachReport?.hintBestMoveSan}
+                        playerColor={playerColor}
+                        context="match"
+                        onOpenPlans={onOpenPlans}
+                        compact
+                      />
+                    </div>
                   )}
                 </>
               )}
@@ -2338,9 +2691,14 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                   <div className="pt-2 border-t border-white/[0.08] grid grid-cols-2 gap-2">
                     <select
                       value={boardTheme}
-                      onChange={(e) =>
-                        onUpdatePreferences({ boardTheme: e.target.value as BoardTheme })
-                      }
+                      onChange={(e) => {
+                        const val = e.target.value as BoardTheme;
+                        if (val === 'marble' && !userHasPro) {
+                          onOpenPlans();
+                          return;
+                        }
+                        onUpdatePreferences({ boardTheme: val });
+                      }}
                       aria-label="Tema de tablero"
                       className="min-h-[40px] bg-[#161512] text-xs text-[#F3F1EC] border border-white/10 rounded-lg px-2.5"
                     >
@@ -2348,6 +2706,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                       <option value="walnut">Nogal Maestro</option>
                       <option value="graphite">Grafito</option>
                       <option value="slate">Pizarra Azul</option>
+                      <option value="marble">{userHasPro ? 'Mármol Imperial' : 'Mármol Imperial (PRO)'}</option>
                     </select>
                     <select
                       value={pieceStyle}
@@ -2423,6 +2782,28 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
               </div>
             )}
 
+            {appealMode && (
+              <div
+                className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                  appealVerdict?.passed
+                    ? 'bg-[#81B64C]/15 border-[#81B64C]/45 text-[#DCEFC6]'
+                    : 'bg-[#2B2216] border-[#D9A441]/40 text-[#F3DFB4]'
+                }`}
+              >
+                {appealEvaluating ? (
+                  <div className="flex items-center gap-2 font-semibold">
+                    <Sparkles className="w-4 h-4 animate-pulse text-[#D9A441]" />
+                    <span>Amenadiel está auditando tus partidas y tu duelo contra Fischer…</span>
+                  </div>
+                ) : appealVerdict ? (
+                  <>
+                    <div className="font-bold">{appealVerdict.verdictTitle}</div>
+                    <p className="leading-relaxed">{appealVerdict.amenadielVerdict}</p>
+                  </>
+                ) : null}
+              </div>
+            )}
+
             <div className="space-y-2 pt-1">
               {history.length > 0 && (
                 <button
@@ -2438,7 +2819,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => startArenaSession(opponentMode, true)}
+                  onClick={() => startArenaSession(opponentMode, true, appealMode)}
                   className="min-h-[42px] rounded-xl bg-[#2B2823] hover:bg-[#35312B] text-[#F3F1EC] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -2449,7 +2830,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({
                   onClick={exitMatchToLobby}
                   className="min-h-[42px] rounded-xl bg-[#161512] hover:bg-[#2B2823] border border-white/10 text-[#B4B0A8] text-xs font-semibold cursor-pointer"
                 >
-                  Volver al Lobby
+                  {appealMode ? 'Salir de Apelación' : 'Volver al Lobby'}
                 </button>
               </div>
             </div>

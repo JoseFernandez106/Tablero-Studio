@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public chess profile, independent ratings (bullet/blitz/rapid), plan badge, FIDE title, and stats.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\.]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "avatar": { "type": "string", "maxLength": 64 },
+        "country": { "type": "string", "maxLength": 8 },
+        "bio": { "type": "string", "maxLength": 180 },
+        "favoriteOpening": { "type": "string", "maxLength": 80 },
+        "skillLevel": { "type": "string", "enum": ["principiante", "intermedio", "avanzado", "gran_maestro"] },
+        "eloBullet": { "type": "number" },
+        "eloBlitz": { "type": "number" },
+        "eloRapid": { "type": "number" },
+        "eloHistory": { "type": "array", "description": "Recent Elo snapshots (max 30)." },
+        "wins": { "type": "number" },
+        "draws": { "type": "number" },
+        "losses": { "type": "number" },
+        "whiteWins": { "type": "number" },
+        "blackWins": { "type": "number" },
+        "plan": { "type": "string", "enum": ["free", "badge", "pro_monthly", "pro_annual"] },
+        "planExpiresAt": { "type": "string", "maxLength": 40 },
+        "redeemedCodeId": { "type": "string", "maxLength": 40 },
+        "fideTitle": { "type": "string", "enum": ["none", "GM", "IM", "FM", "CM"] },
+        "achievements": { "type": "array", "description": "Unlocked achievement IDs (max 25)." },
+        "dailyStreak": { "type": "number" },
+        "lastDailyDate": { "type": "string", "maxLength": 20 },
+        "puzzleRating": { "type": "number" },
+        "puzzleBestRush": { "type": "number" },
+        "coordBestScore": { "type": "number" },
+        "banned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "skillLevel",
+        "eloBullet",
+        "eloBlitz",
+        "eloRapid",
+        "plan",
+        "fideTitle",
+        "banned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII and Fair Play watchlist/appeal metadata isolated from public profile reads.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 120 },
+        "suspiciousWinStreak": { "type": "number" },
+        "watchlistFlag": { "type": "boolean" },
+        "banned": { "type": "boolean" },
+        "appealStatus": { "type": "string", "enum": ["none", "eligible", "passed", "failed"] },
+        "appealAttempts": { "type": "number" },
+        "lastAppealAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "suspiciousWinStreak", "watchlistFlag", "banned", "appealStatus", "createdAt", "updatedAt"]
+    },
+    "ActivationCode": {
+      "title": "ActivationCode",
+      "description": "Single-use Nequi activation token created by admin and burned atomically on user redemption.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "plan": { "type": "string", "enum": ["badge", "pro_monthly", "pro_annual"] },
+        "durationDays": { "type": "number" },
+        "used": { "type": "boolean" },
+        "usedBy": { "type": "string", "maxLength": 128 },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "plan", "durationDays", "used", "createdBy", "createdAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Bidirectional friend request and active friendship pair.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "users": { "type": "array" },
+        "requesterUid": { "type": "string", "maxLength": 128 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "requesterName": { "type": "string", "maxLength": 40 },
+        "recipientName": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "users", "requesterUid", "recipientUid", "status", "createdAt", "updatedAt"]
+    },
+    "PvpMatch": {
+      "title": "PvpMatch",
+      "description": "Real-time online PvP match supporting bullet, blitz, rapid, private invites, and rated Elo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9]+$" },
+        "mode": { "type": "string", "enum": ["bullet", "blitz", "rapid"] },
+        "timeControl": { "type": "string", "maxLength": 12 },
+        "rated": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["waiting", "active", "finished", "abandoned"] },
+        "invitedUid": { "type": "string", "maxLength": 128 },
+        "whiteUid": { "type": "string", "maxLength": 128 },
+        "whiteName": { "type": "string", "maxLength": 40 },
+        "whiteElo": { "type": "number" },
+        "blackUid": { "type": "string", "maxLength": 128 },
+        "blackName": { "type": "string", "maxLength": 40 },
+        "blackElo": { "type": "number" },
+        "fen": { "type": "string", "maxLength": 120 },
+        "pgn": { "type": "string", "maxLength": 12000 },
+        "moves": { "type": "array" },
+        "turn": { "type": "string", "enum": ["w", "b"] },
+        "whiteTimeMs": { "type": "number" },
+        "blackTimeMs": { "type": "number" },
+        "lastMoveAtMs": { "type": "number" },
+        "drawOfferBy": { "type": "string", "maxLength": 128 },
+        "quickReaction": { "type": "string", "maxLength": 80 },
+        "winner": { "type": "string", "enum": ["none", "w", "b", "draw"] },
+        "resultReason": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "code",
+        "mode",
+        "timeControl",
+        "rated",
+        "status",
+        "whiteUid",
+        "whiteName",
+        "whiteElo",
+        "fen",
+        "turn",
+        "whiteTimeMs",
+        "blackTimeMs",
+        "winner",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameHistoryRecord": {
+      "title": "GameHistoryRecord",
+      "description": "Persisted cloud match record for post-game Amenadiel review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "whiteUid": { "type": "string", "maxLength": 128 },
+        "blackUid": { "type": "string", "maxLength": 128 },
+        "whiteName": { "type": "string", "maxLength": 50 },
+        "blackName": { "type": "string", "maxLength": 50 },
+        "mode": { "type": "string", "maxLength": 20 },
+        "timeControl": { "type": "string", "maxLength": 16 },
+        "result": { "type": "string", "maxLength": 12 },
+        "winner": { "type": "string", "maxLength": 12 },
+        "pgn": { "type": "string", "maxLength": 14000 },
+        "eco": { "type": "string", "maxLength": 10 },
+        "openingName": { "type": "string", "maxLength": 120 },
+        "accuracyWhite": { "type": "number" },
+        "accuracyBlack": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "whiteName", "blackName", "mode", "result", "pgn", "createdAt"]
+    },
+    "AdminDoc": {
+      "title": "AdminDoc",
+      "description": "Authorized admin UID registry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public player profiles, rankings, Elo histories, and plans."
+    },
+    "/userPrivate/{uid}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Isolated private email, Fair Play watchlist, and appeal status."
+    },
+    "/activationCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/ActivationCode" },
+      "description": "Single-use Nequi PRO/badge activation codes."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friend requests and accepted friend pairs."
+    },
+    "/pvpMatches/{matchId}": {
+      "schema": { "$ref": "#/entities/PvpMatch" },
+      "description": "Live online PvP matches across bullet, blitz, and rapid."
+    },
+    "/gameHistory/{gameId}": {
+      "schema": { "$ref": "#/entities/GameHistoryRecord" },
+      "description": "Saved cloud games for players."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminDoc" },
+      "description": "Admin authorization docs."
+    }
+  }
+}

@@ -14,11 +14,30 @@ export type MoveClassification =
 
 export type GamePhase = 'opening' | 'middlegame' | 'endgame';
 
-export type BoardTheme = 'emerald' | 'walnut' | 'graphite' | 'slate';
+export type BoardTheme = 'emerald' | 'walnut' | 'graphite' | 'slate' | 'marble';
 
 export type PieceStyle = 'classic' | 'wood' | 'modern';
 
-export type TimeControlId = 'none' | '1+0' | '3+2' | '10+0';
+export type TimeControlId =
+  | 'none'
+  | '1+0'
+  | '1+1'
+  | '2+1'
+  | '3+0'
+  | '3+2'
+  | '5+0'
+  | '10+0'
+  | '15+10';
+
+export type PvpMode = 'bullet' | 'blitz' | 'rapid';
+
+export type SkillLevel = 'principiante' | 'intermedio' | 'avanzado' | 'gran_maestro';
+
+export type SubscriptionPlan = 'free' | 'badge' | 'pro_monthly' | 'pro_annual';
+
+export type FideTitle = 'none' | 'GM' | 'IM' | 'FM' | 'CM';
+
+export type AppealStatus = 'none' | 'eligible' | 'passed' | 'failed';
 
 export type BotMood =
   | 'calm'
@@ -51,11 +70,134 @@ export interface SavedGameRecord {
   result: string;
   pgn: string;
   dateIso: string;
-  source: 'bot' | 'local2p' | 'analyzer';
+  source: 'bot' | 'local2p' | 'analyzer' | 'pvp';
   eco?: string;
   openingName?: string;
   whiteAccuracy?: number;
   blackAccuracy?: number;
+}
+
+export interface EloSnapshot {
+  mode: PvpMode;
+  elo: number;
+  at: string;
+}
+
+export interface PublicProfile {
+  uid: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  country: string;
+  bio: string;
+  favoriteOpening: string;
+  skillLevel: SkillLevel;
+  eloBullet: number;
+  eloBlitz: number;
+  eloRapid: number;
+  eloHistory: EloSnapshot[];
+  wins: number;
+  draws: number;
+  losses: number;
+  whiteWins: number;
+  blackWins: number;
+  plan: SubscriptionPlan;
+  planExpiresAt: string;
+  redeemedCodeId: string;
+  fideTitle: FideTitle;
+  achievements: string[];
+  dailyStreak: number;
+  lastDailyDate: string;
+  puzzleRating: number;
+  puzzleBestRush: number;
+  coordBestScore: number;
+  banned: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface UserPrivate {
+  uid: string;
+  email: string;
+  suspiciousWinStreak: number;
+  watchlistFlag: boolean;
+  banned: boolean;
+  appealStatus: AppealStatus;
+  appealAttempts: number;
+  lastAppealAt: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ActivationCodeRecord {
+  code: string;
+  plan: Exclude<SubscriptionPlan, 'free'>;
+  durationDays: number;
+  used: boolean;
+  usedBy: string;
+  usedAt: string;
+  createdBy: string;
+  createdAt?: unknown;
+}
+
+export interface FriendshipRecord {
+  id: string;
+  users: string[];
+  requesterUid: string;
+  recipientUid: string;
+  requesterName: string;
+  recipientName: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PvpMatchRecord {
+  id: string;
+  code: string;
+  mode: PvpMode;
+  timeControl: string;
+  rated: boolean;
+  status: 'waiting' | 'active' | 'finished' | 'abandoned';
+  invitedUid: string;
+  whiteUid: string;
+  whiteName: string;
+  whiteElo: number;
+  blackUid: string;
+  blackName: string;
+  blackElo: number;
+  fen: string;
+  pgn: string;
+  moves: string[];
+  turn: PieceColor;
+  whiteTimeMs: number;
+  blackTimeMs: number;
+  lastMoveAtMs: number;
+  drawOfferBy: string;
+  quickReaction: string;
+  winner: 'none' | 'w' | 'b' | 'draw';
+  resultReason: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CloudGameHistoryRecord {
+  id: string;
+  ownerUid: string;
+  whiteUid: string;
+  blackUid: string;
+  whiteName: string;
+  blackName: string;
+  mode: string;
+  timeControl: string;
+  result: string;
+  winner: string;
+  pgn: string;
+  eco: string;
+  openingName: string;
+  accuracyWhite: number;
+  accuracyBlack: number;
+  createdAt?: unknown;
 }
 
 export interface EngineLine {

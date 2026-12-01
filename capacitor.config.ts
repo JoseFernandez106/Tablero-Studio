@@ -1,6 +1,6 @@
 const config = {
-  appId: 'com.tablerostudio.chess',
-  appName: 'Tablero Studio',
+  appId: 'com.ajedrez.app',
+  appName: 'Ajedrez',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

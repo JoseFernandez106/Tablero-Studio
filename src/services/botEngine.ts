@@ -5,21 +5,38 @@ import { stockfishEngine } from './stockfishEngine';
 
 export type BotId =
   | 'amenadiel'
+  | 'tal'
+  | 'stockfish_max'
   | 'fischer'
   | 'capablanca'
-  | 'tal'
   | 'morphy'
-  | 'stockfish_max';
+  | 'carlsen'
+  | 'kasparov'
+  | 'karpov'
+  | 'kramnik'
+  | 'anand'
+  | 'alekhine'
+  | 'botvinnik'
+  | 'petrosian'
+  | 'spassky'
+  | 'smyslov'
+  | 'lasker'
+  | 'steinitz'
+  | 'euwe';
 
 export interface BotProfile {
   id: BotId;
   name: string;
   elo: string;
+  era: string;
   subtitle: string;
   styleSummary: string;
   avatar: string;
   greeting: string;
+  famousQuotes: string[];
   isCoach?: boolean;
+  isProOnly?: boolean;
+  personalityArchetype: 'coach' | 'attacker' | 'classical' | 'prophylaxis' | 'universal' | 'endgame' | 'engine';
 }
 
 export const BOT_MOOD_LABELS: Record<BotMood, { label: string; color: string }> = {
@@ -31,75 +48,388 @@ export const BOT_MOOD_LABELS: Record<BotMood, { label: string; color: string }> 
   concerned: { label: 'Alerta', color: '#E46A66' },
 };
 
+function makeChampionBadgeSvg(initials: string, bgTop: string, bgBottom: string, accent: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${bgTop}"/>
+        <stop offset="100%" stop-color="${bgBottom}"/>
+      </linearGradient>
+    </defs>
+    <rect width="128" height="128" rx="28" fill="url(#g)"/>
+    <circle cx="64" cy="64" r="52" fill="none" stroke="${accent}" stroke-opacity="0.35" stroke-width="2"/>
+    <path d="M44 40l8-11 12 8 12-8 8 11-5 11H49l-5-11z" fill="${accent}" fill-opacity="0.9"/>
+    <text x="64" y="88" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="36" fill="#F6F3EC">${initials}</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export const BOT_PROFILES: Record<BotId, BotProfile> = {
   amenadiel: {
     id: 'amenadiel',
     name: 'Amenadiel',
     elo: '2250 Elo',
-    subtitle: 'Entrenador de Aperturas y Táctica',
+    era: 'Entrenador Principal',
+    subtitle: 'Entrenador de Aperturas y Planes Ganadores',
     styleSummary:
-      'Guía paso a paso cualquier apertura del repertorio ECO, corrige desviaciones teóricas y explica tu plan de ataque en cada posición.',
+      'Guía paso a paso cualquier apertura ECO y en PRO usa IA real para enseñarte planes ofensivos para ganar, no solo igualar.',
     avatar: '/src/assets/images/bot_amenadiel_1796120360147.jpg',
     greeting:
-      '«El dominio de una apertura nace de comprender la idea detrás de cada jugada, no de memorizar a ciegas». ¡Listo para entrenar contigo!',
+      '«El dominio nace de comprender cómo ganar la posición, no de memorizar jugadas frías». ¡Vamos a entrenar!',
+    famousQuotes: [
+      'Cada peón que avanzas crea una nueva debilidad o abre una puerta hacia el rey rival.',
+      'No busques empatar una posición cómoda: busca qué pieza rival está mal ubicada y castígala.',
+      'Conecta tus torres, mejora tu peor pieza y prepara la ruptura central.',
+    ],
     isCoach: true,
+    personalityArchetype: 'coach',
+  },
+  tal: {
+    id: 'tal',
+    name: 'Mikhail Tal',
+    elo: '2705 Elo',
+    era: '8.º Campeón Mundial',
+    subtitle: 'El Mago de Riga · Sacrificios e Imaginación',
+    styleSummary:
+      'Ama la Siciliana abierta, Benoni, India de Rey y Gambito de Rey. Sacrifica material por iniciativa feroz y ataque directo al rey.',
+    avatar: '/src/assets/images/bot_tal_1796120361948.jpg',
+    greeting:
+      '«Debes llevar a tu rival a un bosque oscuro y profundo donde 2+2=5». ¡A ver qué tan seguro está tu rey!',
+    famousQuotes: [
+      '«Hay dos tipos de sacrificios: los correctos y los míos».',
+      '«Debes llevar a tu oponente a un bosque profundo y oscuro donde la salida solo alcanza para uno».',
+      '«Un jugador que teme sacrificar un peón jamás descubrirá la magia del tablero».',
+    ],
+    personalityArchetype: 'attacker',
+  },
+  stockfish_max: {
+    id: 'stockfish_max',
+    name: 'Stockfish 19',
+    elo: '3200+ Elo',
+    era: 'Motor Neuronal',
+    subtitle: 'Motor NNUE al Máximo',
+    styleSummary:
+      'Cálculo táctico y posicional puro sin concesiones humanas. Ideal para testar aperturas, defensas críticas y finales exactos.',
+    avatar: '/src/assets/images/bot_stockfish_1796120362119.jpg',
+    greeting: 'Stockfish 19 NNUE listo al 100%. Demuestra tu mejor precisión en cada jugada.',
+    famousQuotes: [
+      'Evaluación neuronal NNUE activa en todas las líneas tácticas.',
+      'Cálculo exacto sin margen de error humano.',
+    ],
+    personalityArchetype: 'engine',
+  },
+  carlsen: {
+    id: 'carlsen',
+    name: 'Magnus Carlsen',
+    elo: '2882 Elo',
+    era: '16.º Campeón Mundial',
+    subtitle: 'Presión Infinita y Finales Inagotables',
+    styleSummary:
+      'Juega Catalana, Española, Inglesa y Siciliana. Evita errores forzados, plantea problemas prácticos en cada jugada y exprime micro-ventajas hasta ganar.',
+    avatar: makeChampionBadgeSvg('MC', '#1F3A52', '#0E1924', '#D9A441'),
+    greeting:
+      '«Algunos sacrifican piezas; yo prefiero exprimir cada pequeña ventaja hasta que el rival no pueda respirar».',
+    famousQuotes: [
+      '«No creo en la psicología; creo en las buenas jugadas».',
+      '«Cuando mi rival busca tablas rápidas, es cuando más disfruto alargar la lucha».',
+      '«Incluso un final igualado tiene veneno si sabes dónde colocar el rey».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'endgame',
+  },
+  kasparov: {
+    id: 'kasparov',
+    name: 'Garry Kasparov',
+    elo: '2851 Elo',
+    era: '13.º Campeón Mundial',
+    subtitle: 'Dinamismo Explosivo e Iniciativa Total',
+    styleSummary:
+      'Especialista en Siciliana Najdorf, India de Rey, Grünfeld y Escocesa. Sacrifica peones por actividad y lanza tormentas imparables sobre el rey.',
+    avatar: makeChampionBadgeSvg('GK', '#5A1B19', '#250B0A', '#F39C3D'),
+    greeting:
+      '«El ajedrez es tortura mental y lucha por la iniciativa». ¡Prepárate para calcular desde la apertura!',
+    famousQuotes: [
+      '«La táctica nace cuando tus piezas están más activas que las de tu rival».',
+      '«Si entregas un peón, exige dos tiempos y una columna abierta a cambio».',
+      '«Nunca cedas la iniciativa si puedes crear amenazas directas contra el enroque».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'attacker',
+  },
+  kramnik: {
+    id: 'kramnik',
+    name: 'Vladimir Kramnik',
+    elo: '2817 Elo',
+    era: '14.º Campeón Mundial',
+    subtitle: 'Catalana, Muro de Berlín y Técnica Profunda',
+    styleSummary:
+      'Maestro de la Apertura Catalana, 1.d4 sólido y Defensa Berlinesa. Controla las casillas centrales y neutraliza cualquier ataque antes de contraatacar.',
+    avatar: makeChampionBadgeSvg('VK', '#263829', '#111A13', '#95C662'),
+    greeting:
+      '«Si quitas al rival todo contrajuego en el centro, la partida cae por su propio peso».',
+    famousQuotes: [
+      '«El secreto de la Catalana está en la presión silenciosa por la gran diagonal».',
+      '«No hace falta atacar a ciegas cuando puedes dejar sin jugadas al rival».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'prophylaxis',
+  },
+  anand: {
+    id: 'anand',
+    name: 'Viswanathan Anand',
+    elo: '2817 Elo',
+    era: '15.º Campeón Mundial',
+    subtitle: 'El Tigre de Madrás · Cálculo Relámpago',
+    styleSummary:
+      'Juego veloz, activo y universal con 1.e4, 1.d4, Siciliana Najdorf y Semieslava. Golpea tácticamente apenas dejas una pieza suelta.',
+    avatar: makeChampionBadgeSvg('VA', '#5E3B16', '#261708', '#FBD24D'),
+    greeting:
+      '«La intuición te muestra el camino y el cálculo rápido lo confirma en segundos». ¡A jugar!',
+    famousQuotes: [
+      '«Si ves una ruptura central limpia, ¡ejecútala antes de que tu rival respire!».',
+      '«La velocidad de cálculo decide las posiciones donde ambos reyes están expuestos».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'universal',
   },
   fischer: {
     id: 'fischer',
     name: 'Bobby Fischer',
     elo: '2785 Elo',
+    era: '11.º Campeón Mundial',
     subtitle: 'Precisión Clásica e Iniciativa Implacable',
     styleSummary:
       'Juega 1.e4, Española, Ataque Sozin, Siciliana Najdorf, India de Rey y Grünfeld. Explota la pareja de alfiles y columnas abiertas sin piedad.',
     avatar: '/src/assets/images/bot_fischer_1796120360302.jpg',
     greeting:
       '«1. e4 — la mejor por experiencia». Aquí no se regala ni un solo tiempo en el tablero.',
+    famousQuotes: [
+      '«1. e4 — la mejor por experiencia».',
+      '«La táctica fluye naturalmente de una posición estratégicamente superior».',
+      '«No creo en la suerte; creo en las jugadas exactas».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'classical',
+  },
+  karpov: {
+    id: 'karpov',
+    name: 'Anatoly Karpov',
+    elo: '2780 Elo',
+    era: '12.º Campeón Mundial',
+    subtitle: 'La Boa Constrictora · Profilaxis Total',
+    styleSummary:
+      'Especialista en Caro-Kann, Gambito de Dama, Zaitsev y Defensa Erizo. Anticipa cada plan rival y asfixia lentamente el tablero.',
+    avatar: makeChampionBadgeSvg('AK', '#293545', '#131922', '#6BA7D6'),
+    greeting:
+      '«Primero impide que tu rival ejecute su idea; después, ejecuta la tuya sin prisa».',
+    famousQuotes: [
+      '«El ajedrez es todo: arte, ciencia y dominio absoluto del espacio».',
+      '«Cada jugada profiláctica quita oxígeno al ataque del adversario».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'prophylaxis',
+  },
+  alekhine: {
+    id: 'alekhine',
+    name: 'Alexander Alekhine',
+    elo: '2740 Elo',
+    era: '4.º Campeón Mundial',
+    subtitle: 'Ataque Combinativo y Profundidad Dinámica',
+    styleSummary:
+      'Maestro de ataques complejos sobre ambos flancos, Defensa Alekhine y Gambito de Dama. Encuentra recursos tácticos ocultos en posiciones cerradas.',
+    avatar: makeChampionBadgeSvg('AA', '#4A2038', '#1F0C17', '#E88C88'),
+    greeting:
+      '«Para ganar contra mí tendrás que derrotarme tres veces: en la apertura, el medio juego y el final».',
+    famousQuotes: [
+      '«Durante una partida de ajedrez un jugador debe combinar la lógica fría con la fantasía creadora».',
+      '«El ataque no termina hasta que todas las piezas pesadas doblan sobre la columna».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'attacker',
+  },
+  botvinnik: {
+    id: 'botvinnik',
+    name: 'Mikhail Botvinnik',
+    elo: '2730 Elo',
+    era: '6.º Campeón Mundial',
+    subtitle: 'El Patriarca · Estrategia Científica',
+    styleSummary:
+      'Prefiere Inglesa Botvinnik, Francesa Winawer, Semieslava y Ataque Panov. Construye cadenas férreas de peones y planes profundos.',
+    avatar: makeChampionBadgeSvg('MB', '#362D24', '#181410', '#C79F74'),
+    greeting:
+      '«El ajedrez exige método, estructura sólida de peones y comprensión profunda del centro».',
+    famousQuotes: [
+      '«La preparación científica empieza entendiendo las debilidades estructurales de cada apertura».',
+      '«Un peón central bien apoyado vale más que un ataque apresurado sin base».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'prophylaxis',
   },
   capablanca: {
     id: 'capablanca',
     name: 'José Raúl Capablanca',
     elo: '2725 Elo',
+    era: '3.º Campeón Mundial',
     subtitle: 'Claridad Posicional y Técnica de Finales',
     styleSummary:
       'Prefiere 1.d4, Gambito de Dama Declinado, Española Ortodoxa y Caro-Kann. Busca armonía perfecta, profilaxis y finales técnicamente ganados.',
     avatar: '/src/assets/images/bot_capablanca_1796120359918.jpg',
     greeting:
       '«Para mejorar en ajedrez debes estudiar primero el final». Jugaremos con lógica limpia y armonía posicional.',
+    famousQuotes: [
+      '«Para mejorar tu juego debes estudiar el final antes que todo lo demás».',
+      '«Un buen jugador siempre tiene suerte porque simplifica hacia posiciones claras».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'endgame',
   },
-  tal: {
-    id: 'tal',
-    name: 'Mikhail Tal',
-    elo: '2705 Elo',
-    subtitle: 'El Mago de Riga · Sacrificios e Imaginación',
+  lasker: {
+    id: 'lasker',
+    name: 'Emanuel Lasker',
+    elo: '2720 Elo',
+    era: '2.º Campeón Mundial',
+    subtitle: 'Lucha Psicológica y Recursos Prácticos',
     styleSummary:
-      'Ama la Siciliana abierta, Benoni, India de Rey y el Gambito de Rey. Sacrifica material por iniciativa feroz y ataques directos al rey.',
-    avatar: '/src/assets/images/bot_tal_1796120361948.jpg',
+      '27 años campeón mundial. Elige líneas incómodas para el rival, defiende posiciones difíciles con tenacidad y contraataca al primer error.',
+    avatar: makeChampionBadgeSvg('EL', '#3E324F', '#1B1524', '#B9A6E8'),
     greeting:
-      '«Debes llevar a tu rival a un bosque oscuro y profundo donde 2+2=5». ¡A ver qué tan seguro está tu rey!',
+      '«En el tablero no juegas contra las piezas: juegas contra las decisiones de otro ser humano».',
+    famousQuotes: [
+      '«Cuando veas una buena jugada, busca una mejor».',
+      '«En el tablero manda la lucha real: plantea problemas difíciles incluso desde abajo».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'universal',
+  },
+  smyslov: {
+    id: 'smyslov',
+    name: 'Vasily Smyslov',
+    elo: '2710 Elo',
+    era: '7.º Campeón Mundial',
+    subtitle: 'Armonía Pura y Maestría en Finales',
+    styleSummary:
+      'Líneas limpias de Española, Inglesa y Grünfeld. Coordina torres y alfiles con elegancia musical.',
+    avatar: makeChampionBadgeSvg('VS', '#234242', '#0E1C1C', '#26C2A3'),
+    greeting:
+      '«Cuando cada pieza canta en armonía con sus compañeras, las tácticas brotan solas».',
+    famousQuotes: [
+      '«Armonía significa que ninguna pieza estorba a otra y todas vigilan el centro».',
+      '«Los finales de torres revelan la verdadera comprensión de un maestro».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'endgame',
+  },
+  petrosian: {
+    id: 'petrosian',
+    name: 'Tigran Petrosian',
+    elo: '2710 Elo',
+    era: '9.º Campeón Mundial',
+    subtitle: 'Tigran de Hierro · Defensa Impenetrable',
+    styleSummary:
+      'Maestro absoluto de la profilaxis y los sacrificios de calidad defensivos. Imposible de romper si atacas sin preparación.',
+    avatar: makeChampionBadgeSvg('TP', '#2D3036', '#14161A', '#A9B6C6'),
+    greeting:
+      '«Puedes intentar atacarme todo el día, pero cada casilla clave ya está defendida antes de que pienses en ella».',
+    famousQuotes: [
+      '«La mejor forma de ganar es asegurarse primero de no poder perder nunca».',
+      '«Un sacrificio posicional de calidad puede detener todo un ataque en el flanco».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'prophylaxis',
+  },
+  spassky: {
+    id: 'spassky',
+    name: 'Boris Spassky',
+    elo: '2690 Elo',
+    era: '10.º Campeón Mundial',
+    subtitle: 'Estilo Universal · Ataque y Defensa Clásica',
+    styleSummary:
+      'Capaz de jugar Gambito de Rey con fuego o defender finales posicionales con sangre fría. Se adapta a cualquier posición.',
+    avatar: makeChampionBadgeSvg('BS', '#4A3820', '#1E160B', '#D9A441'),
+    greeting:
+      '«Un campeón universal debe sentirse cómodo tanto en el Gambito de Rey como en un final técnico».',
+    famousQuotes: [
+      '«La flexibilidad de estilo te permite castigar tanto la timidez como la temeridad».',
+      '«Ataca cuando el centro sea tuyo; defiende con calma cuando el rival queme sus naves».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'universal',
   },
   morphy: {
     id: 'morphy',
     name: 'Paul Morphy',
     elo: '2690 Elo',
+    era: 'Leyenda Clásica',
     subtitle: 'Desarrollo Relámpago y Juego Abierto',
     styleSummary:
       'Maestro de 1.e4 e5, Gambito Evans, Italiana y Escocesa. Abre las columnas centrales al instante y castiga cualquier retraso en el desarrollo.',
     avatar: '/src/assets/images/bot_morphy_1796120361948.jpg',
     greeting:
       '«Ayuda a tus piezas para que ellas te ayuden a ti». ¡Velocidad, centro abierto y ataque directo!',
+    famousQuotes: [
+      '«Ayuda a tus piezas para que ellas puedan ayudarte a ti».',
+      '«Cada tiempo desperdiciado con un peón en la apertura se paga con jaque mate en el centro».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'attacker',
   },
-  stockfish_max: {
-    id: 'stockfish_max',
-    name: 'Stockfish 19',
-    elo: '3200+ Elo',
-    subtitle: 'Motor Neuronal NNUE al Máximo',
+  euwe: {
+    id: 'euwe',
+    name: 'Max Euwe',
+    elo: '2670 Elo',
+    era: '5.º Campeón Mundial',
+    subtitle: 'Lógica Matemática y Precisión Teórica',
     styleSummary:
-      'Cálculo táctico y posicional puro sin concesiones humanas. Ideal para testar aperturas, defensas críticas y finales exactos.',
-    avatar: '/src/assets/images/bot_stockfish_1796120362119.jpg',
+      'Juego claro basado en cálculo concreto, Gambito de Dama y Defensa Nimzo-India.',
+    avatar: makeChampionBadgeSvg('ME', '#293D34', '#111B16', '#81B64C'),
     greeting:
-      'Stockfish 19 NNUE listo al 100%. Demuestra tu mejor precisión en cada jugada.',
+      '«El ajedrez recompensa el cálculo claro, la estrategia coherente y la disciplina en el centro».',
+    famousQuotes: [
+      '«La estrategia requiere pensamiento; la táctica requiere observación».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'classical',
+  },
+  steinitz: {
+    id: 'steinitz',
+    name: 'Wilhelm Steinitz',
+    elo: '2620 Elo',
+    era: '1.º Campeón Mundial',
+    subtitle: 'Padre de la Estrategia Moderna',
+    styleSummary:
+      'Quien tiene ventaja debe atacar o la perderá; defiende con firmeza los peones aceptados en gambitos y castiga ataques sin base.',
+    avatar: makeChampionBadgeSvg('WS', '#3F2D21', '#1A120C', '#C79F74'),
+    greeting:
+      '«El jugador con ventaja posicional está obligado a atacar; si no, sus ventajas se evaporan».',
+    famousQuotes: [
+      '«Solo quien posee una ventaja clara tiene derecho a lanzar un ataque decisivo».',
+      '«El rey también es una pieza de combate en el final».',
+    ],
+    isProOnly: true,
+    personalityArchetype: 'classical',
   },
 };
+
+export const ALL_CHAMPION_BOT_IDS: BotId[] = [
+  'tal',
+  'stockfish_max',
+  'carlsen',
+  'kasparov',
+  'fischer',
+  'capablanca',
+  'karpov',
+  'kramnik',
+  'anand',
+  'alekhine',
+  'botvinnik',
+  'petrosian',
+  'spassky',
+  'smyslov',
+  'lasker',
+  'morphy',
+  'euwe',
+  'steinitz',
+];
 
 export interface BotMoveResult {
   uci: string;
@@ -129,86 +459,87 @@ const PIECE_VALUES: Record<string, number> = {
   k: 100,
 };
 
-// Authentic Opening Repertoires for each Historical Legend
-const LEGEND_BOOKS: Record<Exclude<BotId, 'amenadiel' | 'stockfish_max'>, BookLine[]> = {
+const REPERTOIRE_E4_SPANISH: BookLine[] = [
+  { prefix: '', choices: [{ san: 'e4', note: '1. e4: control central directo y apertura de diagonales.' }] },
+  { prefix: 'e4 e5', choices: [{ san: 'Nf3', note: 'Desarrollo clásico atacando el centro.' }] },
+  { prefix: 'e4 e5 Nf3 Nc6', choices: [{ san: 'Bb5', note: 'Apertura Española: presión constante sobre el caballo de c6.' }] },
+  { prefix: 'e4 e5 Nf3 Nc6 Bb5 a6', choices: [{ san: 'Ba4', note: 'Mantengo la tensión española clásica.' }] },
+  { prefix: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6', choices: [{ san: 'O-O', note: 'Enroque rápido asegurando al rey.' }] },
+];
+
+const REPERTOIRE_D4_CATALAN_QGD: BookLine[] = [
+  { prefix: '', choices: [{ san: 'd4', note: '1. d4: busco ventaja espacial y estructura limpia.' }] },
+  { prefix: 'd4', choices: [{ san: 'd5', note: 'Disputa directa por la casilla central d5.' }] },
+  { prefix: 'd4 d5', choices: [{ san: 'c4', note: 'Gambito de Dama: presiono tu centro desde el inicio.' }] },
+  { prefix: 'd4 d5 c4', choices: [{ san: 'e6', note: 'Gambito de Dama Declinado: solidez estructural.' }] },
+  { prefix: 'd4 Nf6', choices: [{ san: 'c4', note: 'Controlo d5 con expansión natural.' }] },
+  { prefix: 'd4 Nf6 c4 e6', choices: [{ san: 'g3', note: 'Apertura Catalana: la diagonal h1-a8 apretará toda la partida.' }] },
+];
+
+const LEGEND_BOOKS: Partial<Record<BotId, BookLine[]>> = {
   fischer: [
-    { prefix: '', choices: [{ san: 'e4', note: '«1. e4 — la mejor por experiencia». Control inmediato del centro.' }] },
-    { prefix: 'e4', choices: [{ san: 'c5', note: 'Siciliana: lucho por la iniciativa asimétrica desde la primera jugada.' }] },
-    { prefix: 'd4', choices: [{ san: 'Nf6', note: 'Controlo e4 manteniendo flexibilidad hacia India de Rey o Grünfeld.' }] },
-    { prefix: 'd4 Nf6 c4', choices: [{ san: 'g6', note: 'Preparo el fianchetto en g7, base de mi contrajuego dinámico.' }] },
-    {
-      prefix: 'd4 Nf6 c4 g6 Nc3',
-      choices: [
-        { san: 'Bg7', note: 'India de Rey: el alfil en g7 presionará todo el tablero.' },
-        { san: 'd5', note: 'Defensa Grünfeld: golpe central inmediato para activar mis piezas.' },
-      ],
-    },
-    { prefix: 'd4 Nf6 c4 g6 Nc3 Bg7 e4', choices: [{ san: 'd6', note: 'Contengo e5 y preparo la ruptura ...e5 o ...c5.' }] },
-    { prefix: 'e4 e5', choices: [{ san: 'Nf3', note: 'Desarrollo clásico atacando e5 hacia la Española.' }] },
-    { prefix: 'e4 e5 Nf3 Nc6', choices: [{ san: 'Bb5', note: 'Apertura Española: presión duradera sobre tu flanco de dama.' }] },
-    {
-      prefix: 'e4 e5 Nf3 Nc6 Bb5 a6',
-      choices: [
-        { san: 'Ba4', note: 'Mantengo la tensión sobre el caballo de c6.' },
-        { san: 'Bxc6', note: 'Variante del Cambio de Fischer: busco un final con mejor estructura.' },
-      ],
-    },
-    { prefix: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6', choices: [{ san: 'O-O', note: 'Enroque rápido antes de abrir el centro.' }] },
-    { prefix: 'e4 c5', choices: [{ san: 'Nf3', note: 'Siciliana Abierta: busco ataque directo y juego de piezas.' }] },
-    { prefix: 'e4 c5 Nf3 d6', choices: [{ san: 'd4', note: 'Ruptura central inmediata.' }] },
-    { prefix: 'e4 c5 Nf3 Nc6', choices: [{ san: 'd4', note: 'Abro líneas para mis alfiles y dama.' }] },
-    { prefix: 'e4 c5 Nf3 d6 d4 cxd4', choices: [{ san: 'Nxd4', note: 'Centralizo el caballo con dominio espacial.' }] },
-    { prefix: 'e4 c5 Nf3 Nc6 d4 cxd4', choices: [{ san: 'Nxd4', note: 'Caballo dominante en d4.' }] },
-    { prefix: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6', choices: [{ san: 'Nc3', note: 'Desarrollo natural defendiendo e4.' }] },
-    { prefix: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6', choices: [{ san: 'Bc4', note: 'Ataque Fischer-Sozin: apunto directamente hacia f7.' }] },
-    {
-      prefix: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6',
-      choices: [
-        { san: 'Bc4', note: 'Ataque Fischer-Sozin contra tu Najdorf: presión directa sobre e6 y f7.' },
-        { san: 'Bg5', note: 'Clavada crítica sobre f6 preparando f4.' },
-      ],
-    },
-    { prefix: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3', choices: [{ san: 'a6', note: 'Defensa Siciliana Najdorf: controlo b5 y preparo expansión.' }] },
-  ],
-  capablanca: [
-    { prefix: '', choices: [{ san: 'd4', note: '1. d4: busco una partida clara, sólida y de dominio espacial central.' }] },
-    { prefix: 'd4', choices: [{ san: 'd5', note: 'Defensa clásica simétrica disputando el centro desde el inicio.' }] },
-    { prefix: 'd4 d5', choices: [{ san: 'c4', note: 'Gambito de Dama: presiono tu centro buscando mayoría central.' }] },
-    { prefix: 'd4 d5 c4', choices: [{ san: 'e6', note: 'Gambito de Dama Declinado: solidez absoluta en el centro.' }] },
-    { prefix: 'd4 d5 c4 e6', choices: [{ san: 'Nc3', note: 'Desarrollo armónico aumentando la presión sobre d5.' }] },
-    { prefix: 'd4 d5 c4 e6 Nc3', choices: [{ san: 'Nf6', note: 'Controlo e4 y preparo ...Be7 y enroque.' }] },
-    { prefix: 'd4 d5 c4 e6 Nc3 Nf6', choices: [{ san: 'Bg5', note: 'Clavada clásica sobre f6 para mantener iniciativa posicional.' }] },
-    { prefix: 'e4', choices: [{ san: 'c6', note: 'Defensa Caro-Kann: estructura sólida con vistas a un final superior.' }] },
-    { prefix: 'e4 c6 d4 d5', choices: [{ san: 'Nc3', note: 'Desarrollo firme manteniendo la tensión central.' }] },
-    { prefix: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4', choices: [{ san: 'Bf5', note: 'Saco el alfil antes de cerrar la cadena con ...e6.' }] },
-    { prefix: 'e4 e5', choices: [{ san: 'Nf3', note: 'Desarrollo clásico.' }] },
-    { prefix: 'e4 e5 Nf3 Nc6', choices: [{ san: 'Bb5', note: 'Ruy López: juego posicional limpio y profundo.' }] },
-    { prefix: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7', choices: [{ san: 'Re1', note: 'Defiendo e4 con armonía antes de avanzar en el centro.' }] },
+    { prefix: '', choices: [{ san: 'e4', note: '«1. e4 — la mejor por experiencia».' }] },
+    { prefix: 'e4', choices: [{ san: 'c5', note: 'Siciliana: lucho por la victoria desde la jugada 1.' }] },
+    { prefix: 'd4', choices: [{ san: 'Nf6', note: 'Flexibilidad hacia India de Rey o Grünfeld.' }] },
+    { prefix: 'd4 Nf6 c4 g6 Nc3', choices: [{ san: 'Bg7', note: 'India de Rey.' }, { san: 'd5', note: 'Defensa Grünfeld.' }] },
+    { prefix: 'e4 e5', choices: [{ san: 'Nf3', note: 'Rumbo a la Apertura Española.' }] },
+    { prefix: 'e4 e5 Nf3 Nc6', choices: [{ san: 'Bb5', note: 'Española: presión duradera.' }] },
+    { prefix: 'e4 e5 Nf3 Nc6 Bb5 a6', choices: [{ san: 'Ba4', note: 'Tensión clásica.' }, { san: 'Bxc6', note: 'Variante del Cambio de Fischer.' }] },
+    { prefix: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', choices: [{ san: 'Bc4', note: 'Ataque Fischer-Sozin hacia f7.' }, { san: 'Bg5', note: 'Clavada crítica.' }] },
+    { prefix: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3', choices: [{ san: 'a6', note: 'Siciliana Najdorf: mi defensa favorita.' }] },
   ],
   tal: [
     { prefix: '', choices: [{ san: 'e4', note: '1. e4: ¡que comience la batalla táctica!' }] },
-    { prefix: 'e4', choices: [{ san: 'c5', note: 'Defensa Siciliana: busco complicaciones asimétricas desde el primer lance.' }] },
-    { prefix: 'd4', choices: [{ san: 'Nf6', note: 'Preparo esquemas agudos de Benoni o India de Rey.' }] },
-    { prefix: 'd4 Nf6 c4', choices: [{ san: 'c5', note: 'Defensa Benoni: sacrifico espacio central por dinamismo puro y columnas.' }] },
-    { prefix: 'd4 Nf6 c4 c5 d5', choices: [{ san: 'e6', note: 'Abro la diagonal para mi alfil de rey y preparo ...b5.' }] },
-    { prefix: 'e4 e5', choices: [{ san: 'Nf3', note: 'Ataco e5 buscando juego vivo de piezas.' }] },
-    { prefix: 'e4 e5 f4', choices: [{ san: 'exf4', note: 'Acepto el reto: ¡el tablero será un campo de batalla!' }] },
-    { prefix: 'e4 c5', choices: [{ san: 'Nf3', note: 'Preparo la Siciliana Abierta para atacar tu enroque.' }] },
-    { prefix: 'e4 c5 Nf3 d6', choices: [{ san: 'd4', note: 'Abro el tablero de inmediato.' }] },
-    { prefix: 'e4 c5 Nf3 d6 d4 cxd4', choices: [{ san: 'Nxd4', note: 'Piezas activas y diagonales abiertas.' }] },
-    { prefix: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', choices: [{ san: 'Bg5', note: 'La variante más feroz contra la Najdorf: ¡enroque largo y f4!' }] },
-    { prefix: 'e4 c6 d4 d5', choices: [{ san: 'e5', note: 'Variante del Avance: gano espacio y prepararé h4-h5 contra tu rey.' }] },
+    { prefix: 'e4', choices: [{ san: 'c5', note: 'Siciliana: complicaciones asimétricas desde el primer lance.' }] },
+    { prefix: 'd4', choices: [{ san: 'Nf6', note: 'Buscando Benoni o India de Rey.' }] },
+    { prefix: 'd4 Nf6 c4', choices: [{ san: 'c5', note: 'Defensa Benoni: dinamismo puro.' }] },
+    { prefix: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', choices: [{ san: 'Bg5', note: '¡La más feroz contra la Najdorf!' }] },
+    { prefix: 'e4 c6 d4 d5', choices: [{ san: 'e5', note: 'Variante del Avance para atacar con h4-h5.' }] },
+  ],
+  capablanca: [
+    ...REPERTOIRE_D4_CATALAN_QGD,
+    { prefix: 'e4', choices: [{ san: 'c6', note: 'Defensa Caro-Kann: estructura sana pensando en el final.' }] },
+    { prefix: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4', choices: [{ san: 'Bf5', note: 'Desarrollo limpio del alfil antes de ...e6.' }] },
   ],
   morphy: [
-    { prefix: '', choices: [{ san: 'e4', note: '1. e4: el camino más rápido para liberar dama y alfil.' }] },
-    { prefix: 'e4', choices: [{ san: 'e5', note: 'Juego abierto clásico: ¡a luchar por el centro y el desarrollo!' }] },
-    { prefix: 'e4 e5', choices: [{ san: 'Nf3', note: 'Desarrollo con amenaza directa sobre e5.' }] },
-    { prefix: 'e4 e5 Nf3 Nc6', choices: [{ san: 'Bc4', note: 'Apertura Italiana: apunto al punto más vulnerable, f7.' }] },
-    { prefix: 'e4 e5 Nf3 Nc6 Bc4 Bc5', choices: [{ san: 'b4', note: '¡Gambito Evans! Entrego un peón para ganar dos tiempos y dominar el centro.' }] },
-    { prefix: 'e4 e5 Nf3 Nc6 Bc4 Nf6', choices: [{ san: 'd4', note: 'Abro las columnas centrales sin perder un instante.' }] },
-    { prefix: 'e4 e5 Nf3 d6', choices: [{ san: 'd4', note: 'Aprovecho tu respuesta pasiva para abrir el centro de inmediato.' }] },
-    { prefix: 'e4 c5', choices: [{ san: 'Nf3', note: 'Desarrollo veloz para abrir d4 cuanto antes.' }] },
+    { prefix: '', choices: [{ san: 'e4', note: '1. e4: el camino más veloz para desarrollar dama y alfil.' }] },
+    { prefix: 'e4', choices: [{ san: 'e5', note: 'Juego abierto clásico: centro y velocidad.' }] },
+    { prefix: 'e4 e5 Nf3 Nc6', choices: [{ san: 'Bc4', note: 'Apertura Italiana apuntando directo a f7.' }] },
+    { prefix: 'e4 e5 Nf3 Nc6 Bc4 Bc5', choices: [{ san: 'b4', note: '¡Gambito Evans! Entrego un peón por dos tiempos vitales.' }] },
   ],
+  kasparov: [
+    { prefix: '', choices: [{ san: 'e4', note: '1. e4: juego abierto por la iniciativa.' }] },
+    { prefix: 'e4', choices: [{ san: 'c5', note: 'Siciliana Najdorf: lucha total por los tres resultados.' }] },
+    { prefix: 'e4 e5 Nf3 Nc6', choices: [{ san: 'd4', note: 'Apertura Escocesa: popularicé esta ruptura para atacar rápido.' }] },
+    { prefix: 'd4', choices: [{ san: 'Nf6', note: 'Rumbo a India de Rey o Grünfeld.' }] },
+    { prefix: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6', choices: [{ san: 'f3', note: 'Sistema Sämisch: presión directa.' }] },
+  ],
+  carlsen: [
+    ...REPERTOIRE_E4_SPANISH,
+    { prefix: 'd4 Nf6 c4 e6', choices: [{ san: 'g3', note: 'Catalana: presión silenciosa de larga duración.' }] },
+    { prefix: 'e4', choices: [{ san: 'e5', note: 'Juego sólido buscando desequilibrios sutiles en el medio juego.' }] },
+  ],
+  karpov: [
+    ...REPERTOIRE_D4_CATALAN_QGD,
+    { prefix: 'e4', choices: [{ san: 'c6', note: 'Caro-Kann: control profiláctico del centro.' }] },
+    { prefix: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3', choices: [{ san: 'Bb7', note: 'Sistema Zaitsev: presión sobre e4.' }] },
+  ],
+  kramnik: REPERTOIRE_D4_CATALAN_QGD,
+  anand: REPERTOIRE_E4_SPANISH,
+  alekhine: [
+    { prefix: 'e4', choices: [{ san: 'Nf6', note: 'Defensa Alekhine: provoco tus peones para atacarlos después.' }] },
+    ...REPERTOIRE_D4_CATALAN_QGD,
+  ],
+  botvinnik: [
+    { prefix: '', choices: [{ san: 'c4', note: '1. c4: Apertura Inglesa Sistema Botvinnik.' }] },
+    { prefix: 'e4', choices: [{ san: 'e6', note: 'Defensa Francesa: lucha estructural profunda.' }] },
+  ],
+  petrosian: REPERTOIRE_D4_CATALAN_QGD,
+  spassky: REPERTOIRE_E4_SPANISH,
+  smyslov: REPERTOIRE_E4_SPANISH,
+  lasker: REPERTOIRE_E4_SPANISH,
+  steinitz: REPERTOIRE_E4_SPANISH,
+  euwe: REPERTOIRE_D4_CATALAN_QGD,
 };
 
 function findKingSquare(chess: Chess, color: PieceColor): Square | null {
@@ -224,15 +555,13 @@ function findKingSquare(chess: Chess, color: PieceColor): Square | null {
   return null;
 }
 
-function getLegendBookMove(
-  botId: Exclude<BotId, 'amenadiel' | 'stockfish_max'>,
-  sanHistory: string[]
-): { san: string; note: string } | null {
-  const key = sanHistory.join(' ');
+function getLegendBookMove(botId: BotId, sanHistory: string[]): { san: string; note: string } | null {
   const book = LEGEND_BOOKS[botId];
+  if (!book) return null;
+  const key = sanHistory.join(' ');
   const found = book.find((line) => line.prefix === key);
   if (!found || found.choices.length === 0) return null;
-  const idx = found.choices.length > 1 && Math.random() < 0.3 ? 1 : 0;
+  const idx = found.choices.length > 1 && Math.random() < 0.35 ? 1 : 0;
   return found.choices[idx];
 }
 
@@ -248,6 +577,7 @@ function scoreCandidateByPersonality(
   const baseCp = normalizeScoreToWhiteCp(line.scoreCp, line.mate, botColor);
   let score = botColor === 'w' ? baseCp : -baseCp;
   const oppColor: PieceColor = botColor === 'w' ? 'b' : 'w';
+  const archetype = BOT_PROFILES[botId]?.personalityArchetype || 'universal';
 
   try {
     const chess = new Chess(fenBefore);
@@ -276,53 +606,40 @@ function scoreCandidateByPersonality(
     const destFile = 'abcdefgh'.indexOf(move.to[0]);
     const destRank = parseInt(move.to[1], 10);
 
-    if (botId === 'fischer') {
-      if (myBishops >= 2) score += 9;
-      if (move.isKingsideCastle()) score += 10;
-      if (['e4', 'd4', 'e5', 'd5', 'c4', 'f4'].includes(move.to)) score += 6;
-      if (move.piece === 'b' && ['c4', 'b5', 'g5', 'f4', 'g7', 'b3'].includes(move.to)) score += 7;
-      if (chess.isCheck()) score += 8;
-      if (move.piece === 'r') {
-        const fc = move.to[0];
-        let pawnOnFile = false;
-        for (let r = 1; r <= 8; r++) {
-          const p = chess.get(`${fc}${r}` as Square);
-          if (p && p.color === botColor && p.type === 'p') pawnOnFile = true;
-        }
-        if (!pawnOnFile) score += 7;
-      }
-    } else if (botId === 'capablanca') {
-      // Prophylaxis, centralization, clean structure, clinical trades when ahead
-      if (move.piece === 'q' && move.captured === 'q' && score >= 40) score += 14;
-      if (move.captured && score >= 80) score += 8;
-      if (move.isKingsideCastle()) score += 10;
-      if (['d4', 'e4', 'd5', 'e5', 'c4', 'c5'].includes(move.to)) score += 6;
-      if (move.piece === 'n' && ['d4', 'e5', 'c5', 'f5', 'd5', 'c4'].includes(move.to)) score += 6;
-      // Slight penalty for unnecessary pawn weakening in front of castled king
-      if (move.piece === 'p' && ['g', 'h', 'f'].includes(move.from[0])) score -= 4;
-    } else if (botId === 'tal') {
-      // Tactical chaos, sacrifices, king-zone pressure, checks, pawn storms
-      if (chess.isCheck()) score += 18;
+    if (archetype === 'attacker') {
+      if (chess.isCheck()) score += 16;
       const movedVal = PIECE_VALUES[move.piece] || 0;
       const capturedVal = move.captured ? PIECE_VALUES[move.captured] || 0 : 0;
       const oppAtt = chess.attackers(move.to as Square, oppColor);
       if (oppAtt.length > 0 && movedVal - capturedVal >= 2) {
-        score += 24; // Tal loves sound/dynamic sacrifices!
+        score += botId === 'tal' ? 24 : 15;
       }
       if (oppKingSq) {
         const oppKf = 'abcdefgh'.indexOf(oppKingSq[0]);
         const oppKr = parseInt(oppKingSq[1], 10);
         const distToKing = Math.max(Math.abs(destFile - oppKf), Math.abs(destRank - oppKr));
-        if (distToKing <= 2 && move.piece !== 'k') score += 14;
+        if (distToKing <= 2 && move.piece !== 'k') score += 12;
       }
-      if (move.piece === 'p' && ['f', 'g', 'h'].includes(move.to[0])) score += 8;
-    } else if (botId === 'morphy') {
-      // Rapid development, open central files, castling, attacking uncastled king
-      score += Math.max(0, 4 - backRankMinors) * 5;
-      if (move.isKingsideCastle() || move.isQueensideCastle()) score += 14;
-      if (chess.isCheck()) score += 12;
-      if (move.piece === 'p' && ['d', 'e'].includes(move.to[0]) && move.captured) score += 10;
-      if (move.piece === 'r' && ['d', 'e'].includes(move.to[0])) score += 10;
+      score += Math.max(0, 4 - backRankMinors) * 3;
+    } else if (archetype === 'classical') {
+      if (myBishops >= 2) score += 9;
+      if (move.isKingsideCastle()) score += 10;
+      if (['e4', 'd4', 'e5', 'd5', 'c4', 'f4'].includes(move.to)) score += 6;
+      if (chess.isCheck()) score += 7;
+    } else if (archetype === 'endgame') {
+      if (move.piece === 'q' && move.captured === 'q' && score >= 25) score += 14;
+      if (move.captured && score >= 60) score += 8;
+      if (move.isKingsideCastle()) score += 8;
+      if (['d4', 'e4', 'd5', 'e5', 'c4', 'c5'].includes(move.to)) score += 6;
+    } else if (archetype === 'prophylaxis') {
+      if (move.isKingsideCastle()) score += 12;
+      if (move.piece === 'p' && ['g', 'h', 'f'].includes(move.from[0])) score -= 5;
+      if (move.piece === 'n' && ['d4', 'e5', 'c5', 'd5', 'f5'].includes(move.to)) score += 7;
+    } else if (archetype === 'coach') {
+      // Amenadiel favors active winning plans (castling, center breaks, avoiding premature queen trades when equal)
+      if (move.isKingsideCastle() || move.isQueensideCastle()) score += 10;
+      if (['e4', 'd4', 'e5', 'd5', 'f4', 'c4'].includes(move.to)) score += 8;
+      if (chess.isCheck()) score += 6;
     }
   } catch {
     // ignore
@@ -342,9 +659,8 @@ export async function computeBotMove(params: {
   const chess = new Chess(fen);
   const botColor = chess.turn();
 
-  // 1. If Amenadiel is teaching a specific Opening from the Encyclopedia
+  // 1. Amenadiel opening trainer
   if (botId === 'amenadiel' && openingMoves && sanHistory.length < openingMoves.length) {
-    // Verify history matches the opening up to now
     const matchesTheory = sanHistory.every((s, idx) => s === openingMoves[idx]);
     if (matchesTheory) {
       const targetSan = openingMoves[sanHistory.length];
@@ -357,7 +673,7 @@ export async function computeBotMove(params: {
           from: legal.from,
           to: legal.to,
           promotion: legal.promotion,
-          commentary: `¡Bien hecho! Respondo con ${legal.san} siguiendo la teoría principal. Fíjate en cómo controla las casillas del centro.`,
+          commentary: `¡Bien jugado! Sigo la línea con ${legal.san}. Observa cómo activa piezas y prepara el plan ganador.`,
           mood: 'happy',
           depth: 9,
           evalWhiteCp: evalRes.evalWhiteCp,
@@ -367,13 +683,14 @@ export async function computeBotMove(params: {
     }
   }
 
-  // 2. Check Historical Legends' Authentic Opening Repertoires
+  // 2. Champion opening repertoires
   if (botId !== 'amenadiel' && botId !== 'stockfish_max') {
     const bookChoice = getLegendBookMove(botId, sanHistory);
     if (bookChoice) {
       const legal = chess.moves({ verbose: true }).find((m) => m.san === bookChoice.san);
       if (legal) {
         const evalRes = await stockfishEngine.evaluatePosition(legal.after, 9, 1, undefined, signal);
+        const archetype = BOT_PROFILES[botId].personalityArchetype;
         return {
           uci: `${legal.from}${legal.to}${legal.promotion || ''}`,
           san: legal.san,
@@ -381,7 +698,7 @@ export async function computeBotMove(params: {
           to: legal.to,
           promotion: legal.promotion,
           commentary: bookChoice.note,
-          mood: botId === 'tal' || botId === 'morphy' ? 'intense' : 'confident',
+          mood: archetype === 'attacker' ? 'intense' : 'confident',
           depth: 9,
           evalWhiteCp: evalRes.evalWhiteCp,
           mateWhite: evalRes.mateWhite,
@@ -390,19 +707,18 @@ export async function computeBotMove(params: {
     }
   }
 
-  // 3. Engine Search Depth & MultiPV Personality Window
+  // 3. Multi-PV personality search
   const searchDepth =
-    botId === 'stockfish_max' ? 17 : botId === 'amenadiel' ? 12 : 14;
-  const multiPv =
-    botId === 'stockfish_max' ? 1 : botId === 'amenadiel' ? 3 : 5;
+    botId === 'stockfish_max'
+      ? 16
+      : botId === 'carlsen' || botId === 'kasparov'
+        ? 15
+        : botId === 'amenadiel'
+          ? 12
+          : 13;
+  const multiPv = botId === 'stockfish_max' ? 1 : botId === 'amenadiel' ? 3 : 4;
 
-  const evalRes = await stockfishEngine.evaluatePosition(
-    fen,
-    searchDepth,
-    multiPv,
-    undefined,
-    signal
-  );
+  const evalRes = await stockfishEngine.evaluatePosition(fen, searchDepth, multiPv, undefined, signal);
 
   let chosenUci = evalRes.bestMoveUci || evalRes.lines[0]?.pvUci[0] || '';
   let chosenLine = evalRes.lines[0];
@@ -412,15 +728,14 @@ export async function computeBotMove(params: {
     const bestScore = normalizeScoreToWhiteCp(bestLine.scoreCp, bestLine.mate, botColor);
     const bestMoverScore = botColor === 'w' ? bestScore : -bestScore;
 
-    // Personality tolerance window: Tal takes daring dynamic lines; Fischer/Capablanca stay ultra-exact; Amenadiel gives instructive play
     const cpTolerance =
       botId === 'tal'
-        ? 48
-        : botId === 'morphy'
-          ? 28
+        ? 45
+        : botId === 'carlsen' || botId === 'kasparov' || botId === 'fischer'
+          ? 14
           : botId === 'amenadiel'
-            ? 55
-            : 18;
+            ? 45
+            : 24;
 
     const candidates = evalRes.lines.filter((line) => {
       if (!line.pvUci[0]) return false;
@@ -429,12 +744,7 @@ export async function computeBotMove(params: {
       return bestMoverScore - moverS <= cpTolerance;
     });
 
-    if (botId === 'amenadiel' && candidates.length >= 2) {
-      // Amenadiel picks a solid top-2 move that creates instructive middlegame plans
-      const pickIdx = Math.random() < 0.72 ? 0 : 1;
-      chosenLine = candidates[pickIdx];
-      chosenUci = chosenLine.pvUci[0];
-    } else if (candidates.length > 0) {
+    if (candidates.length > 0) {
       let bestPersonaScore = -Infinity;
       for (const cand of candidates) {
         const ps = scoreCandidateByPersonality(botId, fen, cand, botColor);
@@ -477,7 +787,8 @@ export async function computeBotMove(params: {
     afterCp,
     afterMate,
     botColor,
-    chosenLine?.depth || searchDepth
+    chosenLine?.depth || searchDepth,
+    sanHistory.length
   );
 
   return {
@@ -508,44 +819,32 @@ function buildBotSpeechBubble(
   evalWhiteCp: number,
   afterMate: number | null,
   botColor: PieceColor,
-  depth: number
+  depth: number,
+  plyCount: number
 ): { commentary: string; mood: BotMood } {
+  const profile = BOT_PROFILES[botId];
   const botAdvantage = botColor === 'w' ? evalWhiteCp : -evalWhiteCp;
 
   if (chessAfter.isCheckmate()) {
-    if (botId === 'tal') {
-      return {
-        mood: 'happy',
-        commentary: '¡Jaque mate! En el bosque oscuro de la táctica, un sacrificio valiente siempre encuentra la salida.',
-      };
-    }
-    if (botId === 'capablanca') {
-      return {
-        mood: 'confident',
-        commentary: 'Jaque mate. La armonía entre tus piezas y las mías marcó la diferencia desde el principio.',
-      };
-    }
-    if (botId === 'morphy') {
-      return {
-        mood: 'happy',
-        commentary: '¡Jaque mate! Cuando todas las piezas entran rápido al ataque, el rey rival no puede resistir.',
-      };
-    }
-    if (botId === 'amenadiel') {
-      return {
-        mood: 'calm',
-        commentary: 'Jaque mate. ¡Buena batalla! Revisa la partida en el analizador para ver dónde se decidió el ataque.',
-      };
-    }
-    if (botId === 'fischer') {
-      return {
-        mood: 'confident',
-        commentary: 'Jaque mate. Cada tiempo ganado y cada columna abierta condujeron a este remate exacto.',
-      };
-    }
     return {
-      mood: 'confident',
-      commentary: 'Jaque mate forzado calculado por Stockfish 19.',
+      mood: 'happy',
+      commentary: `¡Jaque mate con ${played.san}! ${profile.famousQuotes[0] || ''}`,
+    };
+  }
+
+  if (afterMate !== null && botId === 'stockfish_max') {
+    return {
+      mood: 'intense',
+      commentary: `${played.san}: secuencia forzada hacia mate en ${Math.abs(afterMate)} jugadas.`,
+    };
+  }
+
+  // Sprinkle famous authentic champion quotes mid-game every ~6 plies
+  if (plyCount > 6 && plyCount % 6 === 0 && profile.famousQuotes.length > 0) {
+    const qIdx = Math.floor(plyCount / 6) % profile.famousQuotes.length;
+    return {
+      mood: botAdvantage >= 80 ? 'confident' : 'calm',
+      commentary: `${played.san} — ${profile.famousQuotes[qIdx]}`,
     };
   }
 
@@ -553,130 +852,58 @@ function buildBotSpeechBubble(
     if (chessAfter.isCheck()) {
       return {
         mood: 'intense',
-        commentary: `¡${played.san}+! Te doy jaque para probar tu defensa. Mira bien si conviene cubrir o apartar el rey.`,
-      };
-    }
-    if (played.captured) {
-      return {
-        mood: 'calm',
-        commentary: `Capturo con ${played.san}. Revisa mi panel de Plan de Ataque para ver si te conviene recapturar o buscar un recurso intermedio.`,
+        commentary: `¡${played.san}+! Te pruebo con jaque: evalúa si puedes bloquear ganando un tiempo de desarrollo.`,
       };
     }
     return {
       mood: botAdvantage < -120 ? 'concerned' : 'happy',
       commentary:
         botAdvantage < -120
-          ? `Juego ${played.san}, ¡tienes una posición muy prometedora! Mantén la calma y remata con precisión.`
-          : `Juego ${played.san}. Observa el plan recomendado en el asistente para coordinar mejor tus piezas.`,
+          ? `Juego ${played.san}, ¡tienes ventaja ganadora! No busques tablas: presiona el punto más débil.`
+          : `Juego ${played.san}. Observa el plan de ataque para coordinar tus piezas y romper el centro.`,
     };
   }
 
-  if (botId === 'tal') {
-    if (chessAfter.isCheck()) {
-      return {
-        mood: 'intense',
-        commentary: `¡${played.san}+! ¡Fuego sobre el tablero! Veamos cuánto resiste tu rey bajo esta tormenta.`,
-      };
-    }
-    if (played.captured) {
-      return {
-        mood: 'happy',
-        commentary: `¡${played.san}! No vengo a contar peones, sino a abrir líneas y encender la táctica.`,
-      };
-    }
-    return {
-      mood: botAdvantage < -150 ? 'concerned' : 'intense',
-      commentary:
-        botAdvantage < -150
-          ? `${played.san}: me pones contra las cuerdas, ¡pero el Mago de Riga siempre guarda un truco escondido!`
-          : `${played.san}: todas mis piezas huelen el ataque hacia tu enroque. ¡Defiéndete con precisión!`,
-    };
-  }
-
-  if (botId === 'capablanca') {
-    if (played.captured && played.piece === 'q') {
-      return {
-        mood: 'confident',
-        commentary: `${played.san}: simplifico las damas para llevarte a un final donde la técnica manda.`,
-      };
-    }
-    if (played.isKingsideCastle() || played.isQueensideCastle()) {
-      return {
-        mood: 'calm',
-        commentary: `${played.san}: seguridad del rey ante todo. Ahora conecto las torres con tranquilidad.`,
-      };
-    }
-    return {
-      mood: botAdvantage < -120 ? 'concerned' : 'calm',
-      commentary:
-        botAdvantage < -120
-          ? `${played.san}: buena presión la tuya; debo buscar simplificaciones y juego profiláctico.`
-          : `${played.san}: una jugada sencilla y lógica que mejora la peor de mis piezas.`,
-    };
-  }
-
-  if (botId === 'morphy') {
-    if (chessAfter.isCheck()) {
-      return {
-        mood: 'intense',
-        commentary: `¡${played.san}+! En el ajedrez abierto, cada jaque vale un tiempo de ataque.`,
-      };
-    }
-    if (played.isKingsideCastle() || played.isQueensideCastle()) {
-      return {
-        mood: 'happy',
-        commentary: `${played.san}: pongo el rey a salvo y listo la torre para entrar por el centro al instante.`,
-      };
-    }
-    return {
-      mood: 'confident',
-      commentary: `${played.san}: rapidez, centro abierto y presión continua sobre tus piezas sin desarrollar.`,
-    };
-  }
-
-  if (botId === 'fischer') {
-    if (chessAfter.isCheck()) {
-      return {
-        mood: 'intense',
-        commentary: `¡${played.san}+! No pienso soltar la iniciativa ni por medio segundo.`,
-      };
-    }
-    if (played.piece === 'b') {
-      return {
-        mood: 'confident',
-        commentary: `${played.san}: mis alfiles apuntan como láseres sobre las diagonales débiles de tu campo.`,
-      };
-    }
-    if (played.piece === 'r') {
-      return {
-        mood: 'intense',
-        commentary: `${played.san}: tomo la columna abierta. Pronto sentirás la presión en la séptima fila.`,
-      };
-    }
-    return {
-      mood: botAdvantage < -120 ? 'concerned' : 'confident',
-      commentary:
-        botAdvantage < -120
-          ? `${played.san}: estás jugando con una fuerza tremenda. Tendré que defenderme al límite.`
-          : `${played.san}: precisión absoluta. Controlo tus rupturas mientras preparo la mía.`,
-    };
-  }
-
-  if (afterMate !== null) {
+  if (chessAfter.isCheck()) {
     return {
       mood: 'intense',
-      commentary: `${played.san}: secuencia forzada hacia mate en ${Math.abs(afterMate)} jugadas.`,
+      commentary: `¡${played.san}+! Mantengo la presión directa sobre tu rey.`,
     };
   }
+
+  if (played.isKingsideCastle() || played.isQueensideCastle()) {
+    return {
+      mood: 'calm',
+      commentary: `${played.san}: rey a salvo y torres listas para entrar en combate.`,
+    };
+  }
+
+  if (played.captured) {
+    return {
+      mood: 'confident',
+      commentary:
+        profile.personalityArchetype === 'attacker'
+          ? `¡${played.san}! Abro líneas hacia tu rey cueste lo que cueste.`
+          : `${played.san}: simplifico a mi favor cuidando la estructura.`,
+    };
+  }
+
+  if (botId === 'stockfish_max') {
+    return {
+      mood: 'calm',
+      commentary: `${played.san}: cálculo óptimo NNUE (Prof. ${depth}).`,
+    };
+  }
+
   return {
-    mood: 'calm',
-    commentary: `${played.san}: línea óptima calculada por Stockfish 19 (Prof. ${depth}).`,
+    mood: botAdvantage < -120 ? 'concerned' : 'confident',
+    commentary:
+      botAdvantage < -120
+        ? `${played.san}: buena presión tuya, busco contrajuego activo al límite.`
+        : `${played.san}: mejora posicional preparando la siguiente ruptura.`,
   };
 }
 
-/**
- * Immediate Chess.com-style bot reaction to the HUMAN player's move (while thinking or right after move).
- */
 export function reactToPlayerMove(params: {
   botId: BotId;
   san: string;
@@ -686,86 +913,60 @@ export function reactToPlayerMove(params: {
   isCastle: boolean;
 }): { mood: BotMood; commentary: string } | null {
   const { botId, san, classification, isCheck, isCapture, isCastle } = params;
+  const profile = BOT_PROFILES[botId];
 
   if (classification === 'brilliant') {
-    const map: Record<BotId, string> = {
-      amenadiel: `¡ESPECTACULAR ${san}!! Sacrificaste material con visión de maestro. ¡Así se ataca!`,
-      tal: `¡${san}!! ¡Ja! ¡Me estás robando mis propios trucos de Riga! ¡Brillante sacrificio!`,
-      fischer: `¡Impresionante ${san}! Ese sacrificio rompe la coordinación de todo mi tablero.`,
-      capablanca: `Chapeau por ${san}. Un sacrificio tan limpio y exacto merece respeto absoluto.`,
-      morphy: `¡Magistral ${san}! Pura valentía romántica combinada con cálculo perfecto.`,
-      stockfish_max: `${san} (!!): sacrificio táctico validado por la evaluación neuronal.`,
+    return {
+      mood: 'impressed',
+      commentary:
+        botId === 'tal'
+          ? `¡${san}!! ¡Ja! ¡Me estás robando mis propios trucos de Riga! ¡Brillante!`
+          : `¡Brillante ${san}!! ${profile.name} reconoce un sacrificio digno de campeonato.`,
     };
-    return { mood: 'impressed', commentary: map[botId] };
   }
 
   if (classification === 'blunder') {
-    const map: Record<BotId, string> = {
-      amenadiel: `¡Uy! Con ${san} dejaste escapar algo táctico importante. Respira, mira el tablero y usa Pista o Deshacer para corregirlo.`,
-      tal: `¡${san}?! ¡Gracias por abrir la puerta de tu castillo! Ahora verás por qué el bosque es peligroso…`,
-      fischer: `${san} es un descuido grave. Voy a explotar esa casilla de inmediato sin piedad.`,
-      capablanca: `Mmm… ${san} debilita seriamente tu posición. Me temo que tendré que castigar ese error.`,
-      morphy: `¡Ajá! ${san} me entrega la iniciativa en bandeja de plata. ¡Preparando el asalto!`,
-      stockfish_max: `${san} (??): error grave detectado. Conversión táctica en curso.`,
+    return {
+      mood: 'happy',
+      commentary:
+        botId === 'amenadiel'
+          ? `¡Cuidado con ${san}! Dejaste un recurso táctico abierto. Usa Pista o Deshacer para corregirlo.`
+          : `${san} es un tropiezo serio. Voy a explotar esa debilidad de inmediato.`,
     };
-    return { mood: 'happy', commentary: map[botId] };
   }
 
   if (classification === 'mistake') {
-    const map: Record<BotId, string> = {
-      amenadiel: `Cuidado con ${san}: cede ventaja táctica. Revisa qué pieza quedó desprotegida o qué línea se abrió.`,
-      tal: `¡Interesante error con ${san}! Mis piezas ya están buscando cómo saltar sobre tu rey.`,
-      fischer: `${san} es imprecisa. Había una defensa mucho más tenaz; ahora tomo el control.`,
-      capablanca: `${san} crea una pequeña fisura en tu estructura. Eso basta para trabajar el final.`,
-      morphy: `${san} te hace perder un tiempo valioso. ¡Hora de acelerar mi ataque!`,
-      stockfish_max: `${san} (?): imprecisión táctica grave detectada.`,
+    return {
+      mood: 'confident',
+      commentary:
+        botId === 'amenadiel'
+          ? `${san} cede iniciativa. Piensa en cómo activar mejor tus piezas para jugar a ganar.`
+          : `${san} afloja la tensión. Ahora tomo el control del tablero.`,
     };
-    return { mood: 'confident', commentary: map[botId] };
   }
 
-  if (classification === 'great' || classification === 'best') {
-    if (isCheck || isCapture) {
-      const map: Record<BotId, string> = {
-        amenadiel: `¡Golpe exacto con ${san}! Estás leyendo el tablero con mucha claridad.`,
-        tal: `¡Ooh, valiente ${san}! Me encanta cuando el rival responde golpe por golpe.`,
-        fischer: `Fuerte jugada (${san}). No me dejas margen para relajarme.`,
-        capablanca: `Muy fina ${san}. Mantienes el equilibrio con precisión quirúrgica.`,
-        morphy: `¡Excelente energía con ${san}! Así se lucha por la iniciativa.`,
-        stockfish_max: `${san}: jugada óptima encontrada.`,
-      };
-      return { mood: 'impressed', commentary: map[botId] };
-    }
+  if ((classification === 'great' || classification === 'best') && (isCheck || isCapture)) {
+    return {
+      mood: 'impressed',
+      commentary: `¡Fuerte ${san}! Precisión digna de maestro.`,
+    };
   }
 
   if (isCheck) {
-    if (botId === 'tal') {
-      return { mood: 'intense', commentary: `¡${san} con jaque! Me gusta tu agresividad, pero mi rey sabe bailar.` };
-    }
-    if (botId === 'amenadiel') {
-      return { mood: 'intense', commentary: `Buen jaque con ${san}. Veamos cómo respondo para no perder el hilo.` };
-    }
-    return { mood: 'concerned', commentary: `¡Jaque con ${san}! Calculando la mejor respuesta defensiva…` };
+    return { mood: 'concerned', commentary: `¡Jaque con ${san}! Buscando la mejor réplica…` };
   }
 
-  if (isCastle) {
-    if (botId === 'amenadiel') {
-      return { mood: 'happy', commentary: `¡Excelente enroque! Rey a salvo y torre lista para entrar en juego.` };
-    }
-    if (botId === 'morphy') {
-      return { mood: 'calm', commentary: `Buen enroque. Ahora es cuando empieza la verdadera batalla central.` };
-    }
+  if (isCastle && botId === 'amenadiel') {
+    return { mood: 'happy', commentary: '¡Excelente enroque! Rey seguro y ataque listo.' };
   }
 
-  if (isCapture && botId === 'tal') {
-    return { mood: 'intense', commentary: `Aceptaste el reto con ${san}… ¡ahora la posición se vuelve eléctrica!` };
+  if (isCapture && profile.personalityArchetype === 'attacker') {
+    return { mood: 'intense', commentary: `Aceptaste el reto con ${san}… ¡ahora arde el tablero!` };
   }
 
   return null;
 }
 
-/**
- * Realistic draw offer evaluation based on real Stockfish eval (from bot perspective).
- */
 export function evaluateDrawOffer(
   botId: BotId,
   evalWhiteCp: number,
@@ -773,6 +974,7 @@ export function evaluateDrawOffer(
   ply: number
 ): { accepted: boolean; mood: BotMood; reply: string } {
   const botAdvantage = botColor === 'w' ? evalWhiteCp : -evalWhiteCp;
+  const profile = BOT_PROFILES[botId];
 
   if (ply < 14) {
     return {
@@ -780,33 +982,23 @@ export function evaluateDrawOffer(
       mood: 'intense',
       reply:
         botId === 'amenadiel'
-          ? 'Aún es muy pronto para firmar tablas; juguemos al menos el medio juego para aprender más.'
-          : 'La partida apenas comienza. ¡Sigamos luchando sobre el tablero!',
+          ? 'Aún es muy pronto para firmar tablas; ¡juega a ganar el medio juego!'
+          : 'La partida apenas comienza. ¡Sigamos luchando!',
     };
   }
 
-  // Bot is clearly worse or dead equal in endgame
-  const threshold = botId === 'fischer' || botId === 'tal' ? -65 : botId === 'stockfish_max' ? -20 : 25;
-
+  const threshold = profile.personalityArchetype === 'attacker' ? -70 : botId === 'carlsen' ? -50 : 15;
   if (botAdvantage <= threshold) {
-    const acceptMap: Record<BotId, string> = {
-      amenadiel: 'Has jugado una partida muy sólida. ¡Acepto las tablas con gusto!',
-      capablanca: 'La posición está completamente equilibrada y la técnica no da más. Tablas aceptadas.',
-      fischer: 'Bien luchado. No veo forma de romper tu defensa; acepto las tablas.',
-      tal: 'Incluso en el bosque oscuro hay momentos de paz. ¡Acepto las tablas!',
-      morphy: 'Has defendido con valor cada columna. Firmamos tablas dignas.',
-      stockfish_max: 'Evaluación equilibrada sin ventaja ganadora. Tablas aceptadas.',
+    return {
+      accepted: true,
+      mood: 'calm',
+      reply: `${profile.name}: has luchado con gran solidez. Tablas aceptadas.`,
     };
-    return { accepted: true, mood: 'calm', reply: acceptMap[botId] };
   }
 
-  const rejectMap: Record<BotId, string> = {
-    amenadiel: 'Todavía hay mucha lucha y recursos tácticos en esta posición. ¡Intenta defenderla un poco más!',
-    capablanca: 'Todavía tengo ventaja clara que merece ponerse a prueba en el tablero. Rechazo las tablas.',
-    fischer: 'De ninguna manera. Creo que tengo ventaja y pienso luchar hasta el final.',
-    tal: '¿Tablas ahora cuando el tablero está ardiendo? ¡De ninguna manera, seguimos jugando!',
-    morphy: 'Mis piezas aún tienen mucha vida y ataque por delante. ¡Seguimos!',
-    stockfish_max: 'Ventaja suficiente detectada por el motor. Oferta de tablas rechazada.',
+  return {
+    accepted: false,
+    mood: 'confident',
+    reply: `${profile.name}: todavía hay mucha partida y ventaja para luchar. Rechazo las tablas.`,
   };
-  return { accepted: false, mood: 'confident', reply: rejectMap[botId] };
 }

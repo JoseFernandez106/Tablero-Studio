@@ -21,7 +21,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDismiss }) => {
     <div
       onClick={onDismiss}
       role="dialog"
-      aria-label="Bienvenida a Tablero Studio"
+      aria-label="Bienvenida a Ajedrez"
       className={`fixed inset-0 z-[70] flex flex-col items-center justify-center bg-[#161512] px-6 cursor-pointer select-none transition-opacity duration-300 ${
         fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
@@ -31,17 +31,22 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDismiss }) => {
           <div className="w-13 h-13">
             <ChessPiece pieceKey="wn" pieceStyle="classic" />
           </div>
-          <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-lg bg-[#81B64C] text-white font-mono font-bold text-xs flex items-center justify-center shadow-md">
+          <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#2CE0C3] border-2 border-white text-[#0B2D26] font-mono font-bold text-[11px] flex items-center justify-center shadow-md">
             !!
           </span>
         </div>
 
         <div className="space-y-1.5">
-          <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-[#F3F1EC]">
-            Tablero Studio
-          </h1>
+          <div className="inline-flex items-center gap-2">
+            <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-[#F3F1EC]">
+              Ajedrez
+            </h1>
+            <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#81B64C]/15 text-[#81B64C] border border-[#81B64C]/30">
+              v1.0
+            </span>
+          </div>
           <p className="text-xs sm:text-sm text-[#B4B0A8]">
-            Análisis Stockfish 19 · Entrenador Amenadiel · Leyendas
+            Duelos Online · Campeones Mundiales · Amenadiel IA · Stockfish 19
           </p>
         </div>
 
