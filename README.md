@@ -1,35 +1,40 @@
-# Tablero Studio — Analizador de Ajedrez con Stockfish 19
+# Tablero Studio — Analizador de Ajedrez, Entrenador Amenadiel y Leyendas
 
-Aplicación web estática de análisis táctico y posicional de partidas de ajedrez impulsada por **Stockfish 19 WASM** (ejecutado 100% en el navegador mediante Web Workers), compatible con despliegue directo en **Vercel** y **Netlify** desde **GitHub**.
+Plataforma profesional de análisis táctico, entrenamiento de aperturas y duelos contra leyendas del ajedrez impulsada por **Stockfish 19 WASM** (100% en tu dispositivo, sin servidores de pago ni claves API), con soporte para **Vercel**, **Netlify**, **PWA Offline** y compilación automática de **APK para Android** desde **GitHub**.
 
 ## Características Principales
 
-- **Analizador PGN Completo**: Pega cualquier partida PGN, carga archivos `.pgn`, o selecciona partidas clásicas de ejemplo.
-- **Motor Stockfish 19 WASM**: Evaluación en tiempo real MultiPV (3 mejores líneas), barra de ventaja y análisis completo jugada por jugada.
-- **Métricas de Revisión Avanzadas**:
-  - Precisión (%) para Blancas y Negras basada en Win% y pérdida de centipeones.
-  - Elo estimado de rendimiento en la partida.
-  - Clasificación táctica de cada jugada: **Brillante (`!!`)**, **Genial (`!`)**, **Mejor**, **Excelente**, **Bueno**, **Libro**, **Imprecisión (`?!`)**, **Error (`?`)** y **Grave (`??`)**.
-  - Desglose por fases de juego (**Apertura**, **Medio Juego**, **Final**).
-  - Gráfica interactiva de evaluación y modo **"Reintentar Errores"** para entrenar las jugadas falladas.
-- **Conexión Directa con Chess.com y Lichess**: Busca cualquier nombre de usuario público para explorar sus estadísticas, archivos mensuales y cargar partidas directamente en el tablero.
-- **Explorador de Posiciones (FEN) y Aperturas**: Analiza cualquier posición FEN con base de maestros y tablero interactivo libre.
-- **Exportación a PDF Profesional**: Descarga un informe completo en PDF con resumen estadístico, gráfica de ventaja, diagramas de momentos críticos con flechas y tabla completa de jugadas.
+- **Analizador PGN con Stockfish 19 WASM**:
+  - Caché de posiciones y tabla de transposición (32 MB) para análisis rápidos y fluidos.
+  - Detección precisa de sacrificios **Brillantes (`!!`)**, **Geniales (`!`)**, **Mejor (`★`)**, **Libro (`L`)**, **Imprecisiones (`?!`)**, **Errores (`?`)** y **Graves (`??`)**.
+  - Líneas de refutación interactivas en errores y modo **"Reintentar Errores"**.
+  - Precisión % calibrada, Elo estimado, fases de juego y exportación a **PDF profesional**.
+- **Bots, Leyendas y Entrenador Amenadiel**:
+  - **Amenadiel (2250 Elo)**: Entrenador paso a paso con biblioteca ECO de más de 70 aperturas y defensas, alertas de desviación teórica, plan de ataque en tiempo real y pistas tácticas en dos niveles.
+  - **Leyendas en su Elo máximo**: **Bobby Fischer (2785 Elo)**, **José Raúl Capablanca (2725 Elo)**, **Mikhail Tal (2705 Elo)**, **Paul Morphy (2690 Elo)** y **Stockfish 19 (3200+ Elo)** con retratos, estilos de juego diferenciados y comentarios en vivo.
+  - Ventana de partida dedicada con **arrastrar y soltar táctil** optimizado para Android y escritorio.
+- **Conexión Directa con Chess.com y Lichess**: Busca cualquier jugador público para explorar su historial y analizar sus partidas.
 
-## Desarrollo Local
+---
 
-```bash
-npm install
-npm run dev
-```
+## Descargar como App Android (.apk) directo desde GitHub (Sin depuración USB)
 
-La aplicación estará disponible en `http://localhost:3000`.
+Este repositorio incluye **Capacitor** (`capacitor.config.ts`) y un flujo automático de **GitHub Actions** (`.github/workflows/build-apk.yml`) que compila el **`.apk`** en la nube cada vez que subes cambios:
 
-## Despliegue en Vercel o Netlify desde GitHub
+1. Crea un repositorio en tu cuenta de **GitHub** y sube todos los archivos de este proyecto.
+2. En GitHub, entra a la pestaña **Actions** y verifica que el flujo **"Compilar APK Android (Tablero Studio)"** termine en verde (tarda ~3 minutos).
+3. Al finalizar, puedes descargar `TableroStudio-Android.apk` desde:
+   - La sección **Releases** de tu repositorio (tag `apk-latest`), **o**
+   - Dentro del resumen de la ejecución en **Actions → Artifacts (`TableroStudio-Android-APK`)**.
+4. Abre el archivo `.apk` directamente desde tu celular Android e instálalo (sin necesidad de conectar cables ni activar depuración USB).
 
-1. Sube este repositorio a tu cuenta de **GitHub**.
-2. En **Vercel** o **Netlify**, importa el repositorio.
-3. Los archivos `vercel.json` y `netlify.toml` ya están preconfigurados:
-   - **Build command**: `npm run build`
-   - **Output directory**: `dist`
-   - Los binarios `public/stockfish/stockfish-19-lite-single.js` y `.wasm` se sirven estáticamente sin requerir servidor backend ni cabeceras `Cross-Origin-Opener-Policy`.
+### Alternativa instantánea (PWA Offline)
+Al desplegar la web en **Vercel** o **Netlify**, puedes pulsar **"Instalar App"** en Chrome desde tu Android o **"Añadir a pantalla de inicio"** en iOS para usarla como aplicación nativa e incluso **sin conexión a internet** (Stockfish 19 queda guardado en caché).
+
+---
+
+## Despliegue Web en Vercel o Netlify
+
+1. Sube este proyecto a **GitHub**.
+2. Importa el repositorio en **Vercel** o **Netlify**.
+3. `vercel.json` y `netlify.toml` ya están listos (`npm run build` → `dist`).

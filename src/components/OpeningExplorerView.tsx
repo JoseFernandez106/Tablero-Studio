@@ -155,7 +155,7 @@ export const OpeningExplorerView: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#121720] border border-white/[0.09]">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#211F1C] border border-white/[0.08]">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -167,7 +167,7 @@ export const OpeningExplorerView: React.FC = () => {
                 setLastMove(null);
                 setFen(prev);
               }}
-              className="min-h-[42px] sm:min-h-[36px] px-3.5 rounded-md bg-white/5 hover:bg-white/10 disabled:opacity-40 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              className="min-h-[42px] sm:min-h-[36px] px-3.5 rounded-md bg-[#2C2925] hover:bg-[#38342F] disabled:opacity-40 text-xs font-medium text-[#F3F1EC] transition-colors cursor-pointer"
             >
               Retroceder
             </button>
@@ -178,7 +178,7 @@ export const OpeningExplorerView: React.FC = () => {
                 setLastMove(null);
                 setFen(DEFAULT_FEN);
               }}
-              className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3.5 rounded-md bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3.5 rounded-md bg-[#2C2925] hover:bg-[#38342F] text-xs font-medium text-[#F3F1EC] transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Inicial</span>
@@ -188,7 +188,7 @@ export const OpeningExplorerView: React.FC = () => {
           <button
             type="button"
             onClick={() => setFlipped((v) => !v)}
-            className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3.5 rounded-md bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+            className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3.5 rounded-md bg-[#2C2925] hover:bg-[#38342F] text-xs font-medium text-[#F3F1EC] transition-colors cursor-pointer"
           >
             <FlipVertical2 className="w-3.5 h-3.5" />
             <span>Voltear</span>
@@ -197,8 +197,8 @@ export const OpeningExplorerView: React.FC = () => {
       </div>
 
       <div className="lg:col-span-6 space-y-4">
-        <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-4 space-y-3">
-          <h2 className="font-display font-bold text-base text-slate-100">
+        <div className="rounded-xl bg-[#211F1C] border border-white/[0.08] p-4 space-y-3">
+          <h2 className="font-display font-bold text-base text-[#F3F1EC]">
             Editor y Explorador de Posición (FEN)
           </h2>
           <form onSubmit={handleLoadFen} className="flex flex-col sm:flex-row gap-2">
@@ -207,25 +207,25 @@ export const OpeningExplorerView: React.FC = () => {
               value={fenInput}
               onChange={(e) => setFenInput(e.target.value)}
               aria-label="Cadena FEN"
-              className="flex-1 min-h-[42px] px-3 py-2 rounded-lg bg-[#0B0E14] border border-white/15 font-mono text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+              className="flex-1 min-h-[42px] px-3 py-2 rounded-lg bg-[#161512] border border-white/12 font-mono text-xs text-[#F3F1EC] focus:outline-none focus:border-[#81B64C]"
             />
             <button
               type="submit"
-              className="min-h-[42px] px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[42px] px-4 py-2 rounded-lg bg-[#81B64C] hover:bg-[#93C75D] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               Cargar FEN
             </button>
           </form>
-          {fenError && <p className="text-xs text-red-400">{fenError}</p>}
+          {fenError && <p className="text-xs text-[#F4A5A3]">{fenError}</p>}
         </div>
 
-        <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-4 space-y-2.5">
+        <div className="rounded-xl bg-[#211F1C] border border-white/[0.08] p-4 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2 font-semibold text-slate-200">
-              <Cpu className="w-4 h-4 text-emerald-400" />
+            <div className="flex items-center gap-2 font-semibold text-[#F3F1EC]">
+              <Cpu className="w-4 h-4 text-[#95C662]" />
               <span>Stockfish 19 · Análisis MultiPV (3 Líneas)</span>
             </div>
-            {thinking && <span className="text-emerald-400">Calculando…</span>}
+            {thinking && <span className="text-[#95C662]">Calculando…</span>}
           </div>
 
           <div className="divide-y divide-white/[0.06]">
@@ -235,13 +235,13 @@ export const OpeningExplorerView: React.FC = () => {
               const mateW = line.mate !== null ? (turn === 'w' ? line.mate : -line.mate) : null;
               return (
                 <div key={line.multipv} className="py-2 flex items-center gap-3 text-xs">
-                  <span className="font-mono tabular-nums font-bold w-14 text-center py-0.5 rounded bg-[#0B0E14] border border-white/10 text-emerald-400 shrink-0">
+                  <span className="font-mono tabular-nums font-bold w-14 text-center py-0.5 rounded bg-[#161512] border border-white/10 text-[#95C662] shrink-0">
                     {formatEvalLabel(cpW, mateW)}
                   </span>
-                  <span className="font-mono text-slate-200 truncate flex-1">
+                  <span className="font-mono text-[#F3F1EC] truncate flex-1">
                     {line.pvSan.slice(0, 7).join(' ')}
                   </span>
-                  <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                  <span className="font-mono tabular-nums text-[11px] text-[#7D7970]">
                     p.{line.depth}
                   </span>
                 </div>
@@ -250,28 +250,28 @@ export const OpeningExplorerView: React.FC = () => {
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#121720] border border-white/[0.09] overflow-hidden">
-          <div className="p-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#0E131B]">
+        <div className="rounded-xl bg-[#211F1C] border border-white/[0.08] overflow-hidden">
+          <div className="p-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#1B1A17]">
             <div className="flex items-center gap-2 min-w-0">
-              <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+              <BookOpen className="w-4 h-4 text-[#D9A441] shrink-0" />
               <div className="min-w-0">
-                <h3 className="text-xs font-semibold text-slate-100 truncate">
+                <h3 className="text-xs font-semibold text-[#F3F1EC] truncate">
                   Base de Aperturas ({explorerData?.opening?.eco || 'ECO'})
                 </h3>
-                <p className="text-[11px] text-slate-400 truncate">
+                <p className="text-[11px] text-[#B4B0A8] truncate">
                   {explorerData?.opening?.name || 'Mueve piezas en el tablero para explorar teoría'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-md bg-[#0B0E14] border border-white/10 shrink-0">
+            <div className="flex items-center gap-1 p-1 rounded-md bg-[#161512] border border-white/10 shrink-0">
               <button
                 type="button"
                 onClick={() => setDatabase('masters')}
                 className={`min-h-[34px] px-2.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                   database === 'masters'
-                    ? 'bg-[#181F2B] text-emerald-400'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#2B2823] text-[#95C662]'
+                    : 'text-[#B4B0A8] hover:text-[#F3F1EC]'
                 }`}
               >
                 Maestros
@@ -281,8 +281,8 @@ export const OpeningExplorerView: React.FC = () => {
                 onClick={() => setDatabase('lichess')}
                 className={`min-h-[34px] px-2.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                   database === 'lichess'
-                    ? 'bg-[#181F2B] text-emerald-400'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#2B2823] text-[#95C662]'
+                    : 'text-[#B4B0A8] hover:text-[#F3F1EC]'
                 }`}
               >
                 Comunidad
@@ -291,13 +291,13 @@ export const OpeningExplorerView: React.FC = () => {
           </div>
 
           {explorerLoading ? (
-            <div className="p-6 text-center text-xs text-slate-400">
+            <div className="p-6 text-center text-xs text-[#B4B0A8]">
               Consultando estadísticas de aperturas…
             </div>
           ) : explorerError ? (
-            <div className="p-6 text-center text-xs text-slate-400">{explorerError}</div>
+            <div className="p-6 text-center text-xs text-[#B4B0A8]">{explorerError}</div>
           ) : !explorerData || explorerData.moves.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-400">
+            <div className="p-6 text-center text-xs text-[#B4B0A8]">
               Sin partidas registradas en esta posición de apertura.
             </div>
           ) : (
@@ -315,16 +315,16 @@ export const OpeningExplorerView: React.FC = () => {
                     onClick={() => handleExplorerMoveClick(m.uci)}
                     className="w-full min-h-[44px] px-4 py-2.5 flex items-center gap-3 hover:bg-white/[0.03] transition-colors cursor-pointer text-left"
                   >
-                    <span className="font-mono font-semibold text-xs text-slate-100 w-14 shrink-0">
+                    <span className="font-mono font-semibold text-xs text-[#F3F1EC] w-14 shrink-0">
                       {m.san}
                     </span>
-                    <span className="font-mono tabular-nums text-[11px] text-slate-400 w-20 shrink-0">
+                    <span className="font-mono tabular-nums text-[11px] text-[#B4B0A8] w-20 shrink-0">
                       {total.toLocaleString('es-ES')} part.
                     </span>
                     <div className="flex-1 h-4 rounded overflow-hidden flex text-[10px] font-mono font-semibold">
                       {wPct > 0 && (
                         <div
-                          className="bg-[#ECEAE4] text-slate-900 flex items-center justify-center"
+                          className="bg-[#EFECE5] text-[#1E1D1A] flex items-center justify-center"
                           style={{ width: `${wPct}%` }}
                         >
                           {wPct >= 14 ? `${wPct}%` : ''}
@@ -332,7 +332,7 @@ export const OpeningExplorerView: React.FC = () => {
                       )}
                       {dPct > 0 && (
                         <div
-                          className="bg-slate-500 text-white flex items-center justify-center"
+                          className="bg-[#7D7970] text-white flex items-center justify-center"
                           style={{ width: `${dPct}%` }}
                         >
                           {dPct >= 14 ? `${dPct}%` : ''}
@@ -340,7 +340,7 @@ export const OpeningExplorerView: React.FC = () => {
                       )}
                       {bPct > 0 && (
                         <div
-                          className="bg-[#1E2430] text-slate-200 flex items-center justify-center border-l border-white/10"
+                          className="bg-[#2C2925] text-[#F3F1EC] flex items-center justify-center border-l border-white/10"
                           style={{ width: `${bPct}%` }}
                         >
                           {bPct >= 14 ? `${bPct}%` : ''}

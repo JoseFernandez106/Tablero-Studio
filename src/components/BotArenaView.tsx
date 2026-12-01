@@ -2,21 +2,25 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js';
 import {
   AlertTriangle,
+  ArrowLeft,
+  BookOpen,
   Brain,
-  Cpu,
-  Crown,
+  CheckCircle2,
   Eye,
   FileText,
-  FlipVertical2,
   Lightbulb,
+  Play,
   RotateCcw,
+  Search,
   ShieldAlert,
+  Shuffle,
   Swords,
   Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { computeBotMove, type BotId } from '../services/botEngine';
+import { OPENING_CATALOG, type OpeningCategory } from '../data/openings';
+import { BOT_PROFILES, computeBotMove, type BotId } from '../services/botEngine';
 import { stockfishEngine } from '../services/stockfishEngine';
 import type {
   BoardTheme,
@@ -29,7 +33,6 @@ import {
   CLASSIFICATION_META,
   DEFAULT_FEN,
   classifyMove,
-  formatEvalLabel,
   getBoardMaterial,
   normalizeScoreToWhiteCp,
   playChessSound,
@@ -57,50 +60,43 @@ interface ArenaMoveRecord {
   comment?: string;
 }
 
-const BOT_PROFILES: Record<
-  BotId,
-  {
-    name: string;
-    subtitle: string;
-    elo: string;
-    styleSummary: string;
-    tags: string[];
-  }
-> = {
-  fischer: {
-    name: 'Bobby Fischer (Pico 1972)',
-    subtitle: 'Estilo clásico implacable · Repertorio histórico exacto',
-    elo: '2785 Elo',
-    styleSummary:
-      'Juega 1.e4, Apertura Española, Ataque Sozin, Siciliana Najdorf e India de Rey. Prioriza pareja de alfiles, columnas abiertas e iniciativa directa al rey.',
-    tags: ['1. e4 / Najdorf', 'Pareja de alfiles', 'Iniciativa pura'],
-  },
-  stockfish_max: {
-    name: 'Stockfish 19 Máximo',
-    subtitle: 'Motor neuronal NNUE al límite · Cálculo táctico puro',
-    elo: '3200+ Elo',
-    styleSummary:
-      'Calcula sin concesiones a máxima profundidad en tu navegador. Ideal para poner a prueba aperturas, finales exactos y defensa bajo presión.',
-    tags: ['Stockfish 19 NNUE', 'Profundidad 17', 'Cero errores'],
-  },
-};
+const OPENING_CATEGORIES: Array<'Todas' | OpeningCategory> = [
+  'Todas',
+  '1. e4 Abiertas',
+  'Defensa Siciliana',
+  'Semiabiertas',
+  '1. d4 Cerradas',
+  'Defensas Indias',
+  'Flanco e Irregulares',
+];
+
+const LEGEND_BOT_IDS: BotId[] = ['fischer', 'capablanca', 'tal', 'morphy', 'stockfish_max'];
 
 export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer }) => {
-  const [selectedBot, setSelectedBot] = useState<BotId>('fischer');
+  // Stage: Chess.com-style Lobby -> Dedicated Match Screen
+  const [viewMode, setViewMode] = useState<'lobby' | 'match'>('lobby');
+
+  // Lobby Setup State
+  const [selectedBot, setSelectedBot] = useState<BotId>('amenadiel');
+  const [colorPref, setColorPref] = useState<'w' | 'b' | 'random'>('w');
   const [playerColor, setPlayerColor] = useState<PieceColor>('w');
   const [trainingMode, setTrainingMode] = useState<boolean>(true);
-  const [boardTheme, setBoardTheme] = useState<BoardTheme>('walnut');
+  const [boardTheme, setBoardTheme] = useState<BoardTheme>('emerald');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
 
+  // Amenadiel Opening Encyclopedia State
+  const [selectedOpeningId, setSelectedOpeningId] = useState<string>('ruy-lopez-base');
+  const [openingSearch, setOpeningSearch] = useState<string>('');
+  const [openingCategory, setOpeningCategory] = useState<'Todas' | OpeningCategory>('Todas');
+
+  // Active Match State
   const [fen, setFen] = useState<string>(DEFAULT_FEN);
   const [history, setHistory] = useState<ArenaMoveRecord[]>([]);
   const [botThinking, setBotThinking] = useState<boolean>(false);
-  const [botComment, setBotComment] = useState<string>(
-    '«1. e4 — la mejor por experiencia». Haz tu primera jugada o inicia con negras.'
-  );
+  const [botComment, setBotComment] = useState<string>(BOT_PROFILES.amenadiel.greeting);
   const [botTelemetry, setBotTelemetry] = useState<{ depth?: number; nps?: number }>({});
 
-  // Live evaluation & Coach state (used in Training Mode)
+  // Live Evaluation & Coach State
   const [evalWhiteCp, setEvalWhiteCp] = useState<number>(20);
   const [mateWhite, setMateWhite] = useState<number | null>(null);
   const [playerPreLines, setPlayerPreLines] = useState<EngineLine[]>([]);
@@ -112,14 +108,41 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
     cpLoss: number;
     note: string;
   } | null>(null);
+  const [theoryDeviation, setTheoryDeviation] = useState<{
+    playedSan: string;
+    expectedSan: string;
+  } | null>(null);
 
   const botAbortRef = useRef<AbortController | null>(null);
   const coachAbortRef = useRef<AbortController | null>(null);
 
+  const selectedOpening = useMemo(() => {
+    if (selectedBot !== 'amenadiel' || selectedOpeningId === 'free') return null;
+    return OPENING_CATALOG.find((o) => o.id === selectedOpeningId) || null;
+  }, [selectedBot, selectedOpeningId]);
+
+  const openingMovesList = useMemo(
+    () => (selectedOpening ? selectedOpening.moves.split(' ') : []),
+    [selectedOpening]
+  );
+
+  const filteredOpenings = useMemo(() => {
+    const q = openingSearch.trim().toLowerCase();
+    return OPENING_CATALOG.filter((o) => {
+      if (openingCategory !== 'Todas' && o.category !== openingCategory) return false;
+      if (!q) return true;
+      return (
+        o.name.toLowerCase().includes(q) ||
+        o.eco.toLowerCase().includes(q) ||
+        o.summary.toLowerCase().includes(q)
+      );
+    });
+  }, [openingSearch, openingCategory]);
+
   const chessInstance = useMemo(() => new Chess(fen), [fen]);
   const turn = chessInstance.turn();
   const isGameOver = chessInstance.isGameOver();
-  const isPlayerTurn = !isGameOver && turn === playerColor;
+  const isPlayerTurn = viewMode === 'match' && !isGameOver && turn === playerColor;
   const flipped = playerColor === 'b';
 
   const gameResultInfo = useMemo(() => {
@@ -140,39 +163,84 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
     };
   }, [isGameOver, chessInstance, turn, playerColor]);
 
-  // Reset / Start New Duel
-  const startNewGame = useCallback(
-    (newBot?: BotId, newColor?: PieceColor) => {
+  // Opening Theory Progress Tracker (when Amenadiel trains a chosen opening)
+  const theoryStatus = useMemo(() => {
+    if (selectedBot !== 'amenadiel' || !selectedOpening || openingMovesList.length === 0) {
+      return null;
+    }
+    let matchedCount = 0;
+    for (let i = 0; i < Math.min(history.length, openingMovesList.length); i++) {
+      if (history[i].san === openingMovesList[i]) {
+        matchedCount++;
+      } else {
+        break;
+      }
+    }
+    const stillInBook = matchedCount === history.length && matchedCount < openingMovesList.length;
+    const completedBook = matchedCount === openingMovesList.length;
+    const expectedNextSan = stillInBook ? openingMovesList[matchedCount] : null;
+    return {
+      matchedCount,
+      totalCount: openingMovesList.length,
+      stillInBook,
+      completedBook,
+      expectedNextSan,
+    };
+  }, [selectedBot, selectedOpening, openingMovesList, history]);
+
+  const launchMatch = useCallback(
+    (overrideBot?: BotId) => {
       botAbortRef.current?.abort();
       coachAbortRef.current?.abort();
       stockfishEngine.stopCurrent();
 
-      const targetBot = newBot ?? selectedBot;
-      const targetColor = newColor ?? playerColor;
+      const bot = overrideBot ?? selectedBot;
+      const opening =
+        bot === 'amenadiel' && selectedOpeningId !== 'free'
+          ? OPENING_CATALOG.find((o) => o.id === selectedOpeningId) || null
+          : null;
 
+      let resolvedColor: PieceColor;
+      if (opening) {
+        resolvedColor = opening.side;
+      } else if (colorPref === 'random') {
+        resolvedColor = Math.random() < 0.5 ? 'w' : 'b';
+      } else {
+        resolvedColor = colorPref;
+      }
+
+      setPlayerColor(resolvedColor);
       setFen(DEFAULT_FEN);
       setHistory([]);
       setBotThinking(false);
       setHintTier(0);
       setLastFeedback(null);
+      setTheoryDeviation(null);
       setPlayerPreLines([]);
       setEvalWhiteCp(20);
       setMateWhite(null);
       setBotTelemetry({});
       setBotComment(
-        targetBot === 'fischer'
-          ? targetColor === 'w'
-            ? 'Bobby Fischer: «Estoy listo con negras. Veremos cómo respondes a mi Siciliana o India de Rey».'
-            : 'Bobby Fischer inicia con piezas blancas…'
-          : 'Stockfish 19 Máximo listo. Juega con precisión desde la primera jugada.'
+        opening
+          ? `Practicaremos ${opening.eco} · ${opening.name}. ${opening.summary}`
+          : BOT_PROFILES[bot].greeting
       );
+      setViewMode('match');
     },
-    [selectedBot, playerColor]
+    [selectedBot, selectedOpeningId, colorPref]
   );
 
-  // Trigger Bot Turn automatically when it's bot's turn
+  const exitMatchToLobby = () => {
+    botAbortRef.current?.abort();
+    coachAbortRef.current?.abort();
+    stockfishEngine.stopCurrent();
+    setBotThinking(false);
+    setViewMode('lobby');
+  };
+
+  // Trigger Bot Turn automatically inside Dedicated Match View
   useEffect(() => {
-    if (isGameOver || turn === playerColor) return;
+    if (viewMode !== 'match' || isGameOver || turn === playerColor) return;
 
     botAbortRef.current?.abort();
     const controller = new AbortController();
@@ -188,6 +256,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
           botId: selectedBot,
           fen,
           sanHistory,
+          openingMoves: selectedBot === 'amenadiel' ? openingMovesList : undefined,
           signal: controller.signal,
         });
 
@@ -233,17 +302,17 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
           setBotThinking(false);
         }
       }
-    }, 320);
+    }, 300);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [fen, turn, playerColor, isGameOver, selectedBot, history, soundEnabled]);
+  }, [viewMode, fen, turn, playerColor, isGameOver, selectedBot, history, openingMovesList, soundEnabled]);
 
   // Evaluate player's turn position in Training Mode for live Attack Plan & Hints
   useEffect(() => {
-    if (!trainingMode || !isPlayerTurn || botThinking) return;
+    if (viewMode !== 'match' || !trainingMode || !isPlayerTurn || botThinking) return;
 
     coachAbortRef.current?.abort();
     const controller = new AbortController();
@@ -270,18 +339,18 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
       } catch {
         // ignore abort
       }
-    }, 100);
+    }, 90);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [fen, trainingMode, isPlayerTurn, botThinking]);
+  }, [viewMode, fen, trainingMode, isPlayerTurn, botThinking]);
 
   const coachReport = useMemo(() => {
-    if (!trainingMode) return null;
+    if (viewMode !== 'match' || !trainingMode) return null;
     return generatePositionalCoachReport(fen, playerColor, history.length, playerPreLines);
-  }, [trainingMode, fen, playerColor, history.length, playerPreLines]);
+  }, [viewMode, trainingMode, fen, playerColor, history.length, playerPreLines]);
 
   const handlePlayerMove = (from: string, to: string, promotion?: string): boolean => {
     if (!isPlayerTurn || botThinking) return false;
@@ -311,7 +380,21 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
         fenAfter: chess.fen(),
       };
 
-      // Instant Training Mode feedback comparing against pre-move Stockfish lines
+      // Check Opening Theory Compliance when training with Amenadiel
+      if (selectedBot === 'amenadiel' && theoryStatus?.stillInBook && theoryStatus.expectedNextSan) {
+        if (moved.san !== theoryStatus.expectedNextSan) {
+          setTheoryDeviation({
+            playedSan: moved.san,
+            expectedSan: theoryStatus.expectedNextSan,
+          });
+          setBotComment(
+            `Te desviaste de la línea de ${selectedOpening?.name}: jugaste ${moved.san}, pero la teoría recomienda ${theoryStatus.expectedNextSan}. Puedes deshacer para practicarla o seguir jugando.`
+          );
+        } else {
+          setTheoryDeviation(null);
+        }
+      }
+
       if (trainingMode && playerPreLines.length > 0) {
         const preBest = playerPreLines[0];
         const preBestUci = preBest?.pvUci[0] || uci;
@@ -320,7 +403,6 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
         const mateBeforeW =
           preBest.mate !== null ? (playerColor === 'w' ? preBest.mate : -preBest.mate) : null;
 
-        // Run quick async post-move evaluation for instant feedback without blocking UI
         const parsedMove: ParsedMove = {
           ...newRecord,
           promotion: moved.promotion,
@@ -328,7 +410,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
           flags: moved.flags,
         };
         stockfishEngine
-          .evaluatePosition(chess.fen(), 11, 1)
+          .evaluatePosition(chess.fen(), 10, 1)
           .then((afterRes) => {
             const secGap =
               playerPreLines.length >= 2
@@ -348,7 +430,13 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
 
             const { classification, cpLoss } = classifyMove({
               move: parsedMove,
-              isBookMove: history.length < 4 && preBestUci === uci,
+              isBookMove:
+                Boolean(
+                  selectedBot === 'amenadiel' &&
+                    theoryStatus?.stillInBook &&
+                    moved.san === theoryStatus.expectedNextSan
+                ) ||
+                (history.length < 4 && preBestUci === uci),
               evalBeforeWhiteCp: evalBeforeW,
               evalAfterWhiteCp: afterRes.evalWhiteCp,
               mateBeforeWhite: mateBeforeW,
@@ -360,7 +448,9 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
             newRecord.classification = classification;
 
             let note = '';
-            if (classification === 'brilliant') {
+            if (classification === 'book') {
+              note = `Jugada teórica exacta (${moved.san}). Sigues el esquema principal de la apertura.`;
+            } else if (classification === 'brilliant') {
               note = `¡Sacrificio brillante! ${moved.san} crea problemas tácticos concretos.`;
             } else if (classification === 'best' || classification === 'great') {
               note = `¡Exacto! ${moved.san} mantiene el plan óptimo de ataque y defensa.`;
@@ -393,18 +483,17 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
   };
 
   const handleUndoPair = () => {
-    if (!trainingMode || botThinking || history.length === 0) return;
+    if (botThinking || history.length === 0) return;
     botAbortRef.current?.abort();
     coachAbortRef.current?.abort();
     stockfishEngine.stopCurrent();
 
-    // Revert back to player's previous turn
     let targetIdx = history.length - 1;
     while (targetIdx >= 0 && history[targetIdx].color !== playerColor) {
       targetIdx--;
     }
     if (targetIdx < 0) {
-      startNewGame();
+      launchMatch();
       return;
     }
 
@@ -413,12 +502,14 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
     setHistory(sliced);
     setFen(nextFen);
     setLastFeedback(null);
+    setTheoryDeviation(null);
     setHintTier(0);
   };
 
   const handleExportToAnalyzer = () => {
-    const whiteName = playerColor === 'w' ? 'Tú' : BOT_PROFILES[selectedBot].name;
-    const blackName = playerColor === 'b' ? 'Tú' : BOT_PROFILES[selectedBot].name;
+    const botProfile = BOT_PROFILES[selectedBot];
+    const whiteName = playerColor === 'w' ? 'Tú' : `${botProfile.name} (${botProfile.elo})`;
+    const blackName = playerColor === 'b' ? 'Tú' : `${botProfile.name} (${botProfile.elo})`;
     const resTag = gameResultInfo?.result || '*';
     const moveTokens: string[] = [];
     for (let i = 0; i < history.length; i += 2) {
@@ -426,16 +517,31 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
       const b = history[i + 1];
       moveTokens.push(`${w.moveNumber}. ${w.san}${b ? ` ${b.san}` : ''}`);
     }
-    const pgn = `[Event "Duelo de Entrenamiento — Tablero Studio"]\n[White "${whiteName}"]\n[Black "${blackName}"]\n[Result "${resTag}"]\n\n${moveTokens.join(' ')} ${resTag}`;
+    const openingHeader = selectedOpening
+      ? `[ECO "${selectedOpening.eco}"]\n[Opening "${selectedOpening.name}"]\n`
+      : '';
+    const pgn = `[Event "Duelo — Tablero Studio"]\n[White "${whiteName}"]\n[Black "${blackName}"]\n[Result "${resTag}"]\n${openingHeader}\n${moveTokens.join(' ')} ${resTag}`;
+    exitMatchToLobby();
     onSendGameToAnalyzer(pgn, playerColor === 'b');
   };
 
   const hintArrows = useMemo<BoardArrow[]>(() => {
+    if (viewMode !== 'match') return [];
+    // If Amenadiel is teaching an opening and user requests level 2 hint or deviated
+    if (selectedBot === 'amenadiel' && theoryStatus?.stillInBook && theoryStatus.expectedNextSan && hintTier >= 2) {
+      try {
+        const tmp = new Chess(fen);
+        const match = tmp.moves({ verbose: true }).find((m) => m.san === theoryStatus.expectedNextSan);
+        if (match) return [{ from: match.from, to: match.to, color: 'emerald' }];
+      } catch {
+        // fallback to engine hint
+      }
+    }
     if (!trainingMode || hintTier < 2 || !coachReport?.hintBestMoveUci) return [];
     const uci = coachReport.hintBestMoveUci;
     if (uci.length < 4) return [];
     return [{ from: uci.slice(0, 2), to: uci.slice(2, 4), color: 'emerald' }];
-  }, [trainingMode, hintTier, coachReport?.hintBestMoveUci]);
+  }, [viewMode, selectedBot, theoryStatus, fen, trainingMode, hintTier, coachReport?.hintBestMoveUci]);
 
   const lastMove = history.length > 0 ? history[history.length - 1] : null;
   const materialDiff = useMemo(() => {
@@ -443,109 +549,423 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
     return m.white - m.black;
   }, [fen]);
 
-  return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Top Bot Selector & Match Settings */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-        {(Object.keys(BOT_PROFILES) as BotId[]).map((id) => {
-          const bot = BOT_PROFILES[id];
-          const active = selectedBot === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                setSelectedBot(id);
-                startNewGame(id, playerColor);
-              }}
-              className={`text-left p-4 rounded-xl border transition-colors cursor-pointer flex items-start gap-3.5 ${
-                active
-                  ? 'bg-[#151D29] border-emerald-500/50 shadow-lg'
-                  : 'bg-[#121720] border-white/[0.08] hover:border-white/20'
-              }`}
-            >
-              {/* Bespoke Vector Bot Emblem */}
-              <div
-                className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border ${
-                  id === 'fischer'
-                    ? 'bg-amber-500/12 border-amber-500/35 text-amber-400'
-                    : 'bg-emerald-500/12 border-emerald-500/35 text-emerald-400'
-                }`}
-              >
-                {id === 'fischer' ? (
-                  <Crown className="w-6 h-6" />
-                ) : (
-                  <Cpu className="w-6 h-6" />
-                )}
-              </div>
+  const activeProfile = BOT_PROFILES[selectedBot];
 
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-100 truncate">
-                    {bot.name}
-                  </h2>
-                  <span className="font-mono tabular-nums text-xs font-semibold text-emerald-400 shrink-0">
-                    {bot.elo}
+  // =========================================================================
+  // STAGE 1: CHESS.COM-STYLE LOBBY (SELECT AMENADIEL OPENING OR LEGEND BOT)
+  // =========================================================================
+  if (viewMode === 'lobby') {
+    return (
+      <div className="space-y-6">
+        {/* Featured Coach Card: Amenadiel + Full Encyclopedia Opening Trainer */}
+        <section className="rounded-xl bg-[#211F1C] border border-white/[0.09] overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-white/[0.08] flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#1B1A17]">
+            <button
+              type="button"
+              onClick={() => setSelectedBot('amenadiel')}
+              className="flex items-center gap-4 text-left cursor-pointer group"
+            >
+              <img
+                src={BOT_PROFILES.amenadiel.avatar}
+                alt="Retrato de Amenadiel"
+                referrerPolicy="no-referrer"
+                className={`w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-xl object-cover shrink-0 border-2 transition-colors ${
+                  selectedBot === 'amenadiel'
+                    ? 'border-[#81B64C]'
+                    : 'border-white/15 group-hover:border-white/30'
+                }`}
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h1 className="font-display font-bold text-lg sm:text-xl text-[#F3F1EC]">
+                    {BOT_PROFILES.amenadiel.name}
+                  </h1>
+                  <span className="font-mono tabular-nums text-xs font-semibold text-[#D9A441]">
+                    {BOT_PROFILES.amenadiel.elo}
                   </span>
                 </div>
-                <p className="text-xs text-slate-400">{bot.subtitle}</p>
-                <p className="text-[11px] text-slate-400 leading-relaxed pt-0.5">
-                  {bot.styleSummary}
+                <p className="text-xs font-medium text-[#95C662]">
+                  {BOT_PROFILES.amenadiel.subtitle}
+                </p>
+                <p className="text-xs text-[#B4B0A8] max-w-2xl leading-relaxed">
+                  {BOT_PROFILES.amenadiel.styleSummary}
                 </p>
               </div>
             </button>
-          );
-        })}
-      </div>
 
-      {/* Main Arena Grid: Board + Coach */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-        {/* LEFT COLUMN: BOARD + EVAL + MATCH CONTROLS */}
-        <div className="lg:col-span-7 flex flex-col gap-2.5 sm:gap-3">
-          {/* Bot Status Bar (Top) */}
-          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#121720] border border-white/[0.09]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={`w-3.5 h-3.5 rounded-sm shrink-0 border ${
-                  playerColor === 'b'
-                    ? 'bg-[#F4EFE3] border-slate-400'
-                    : 'bg-[#262B35] border-slate-500'
-                }`}
-              />
-              <span className="font-semibold text-xs sm:text-sm text-slate-100 truncate">
-                {BOT_PROFILES[selectedBot].name}
-              </span>
-              {botThinking && (
-                <span className="text-xs text-emerald-400 font-medium">Pensando…</span>
-              )}
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedBot('amenadiel');
+                  launchMatch('amenadiel');
+                }}
+                className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#81B64C] hover:bg-[#93C75D] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 whitespace-nowrap shadow-sm"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Entrenar con Amenadiel</span>
+              </button>
             </div>
-            <div className="flex items-center gap-2 font-mono tabular-nums text-xs text-slate-400 shrink-0">
-              {botTelemetry.depth && <span>p.{botTelemetry.depth}</span>}
-              {((playerColor === 'b' && materialDiff > 0) ||
-                (playerColor === 'w' && materialDiff < 0)) && (
-                <span className="text-emerald-400 font-semibold">
-                  +{Math.abs(materialDiff)}
-                </span>
-              )}
+          </div>
+
+          {/* Encyclopedia Opening Selector when Amenadiel is active */}
+          <div className="p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-[#D9A441] shrink-0" />
+                <h2 className="text-xs sm:text-sm font-semibold text-[#F3F1EC]">
+                  Biblioteca de Aperturas ({OPENING_CATALOG.length} líneas ECO para practicar)
+                </h2>
+              </div>
+
+              <div className="relative w-full md:w-72">
+                <Search className="w-3.5 h-3.5 text-[#7D7970] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={openingSearch}
+                  onChange={(e) => setOpeningSearch(e.target.value)}
+                  placeholder="Buscar apertura o código ECO (ej. Siciliana, C65)…"
+                  className="w-full min-h-[40px] pl-8 pr-3 py-1.5 rounded-lg bg-[#161512] border border-white/10 text-xs text-[#F3F1EC] placeholder:text-[#7D7970] focus:outline-none focus:border-[#81B64C]"
+                />
+              </div>
+            </div>
+
+            {/* Category Filter Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              {OPENING_CATEGORIES.map((cat) => {
+                const active = openingCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setOpeningCategory(cat)}
+                    className={`min-h-[36px] px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#81B64C] text-white'
+                        : 'bg-[#1B1A17] text-[#B4B0A8] hover:text-[#F3F1EC] border border-white/[0.07]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Scrollable Opening Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[290px] overflow-y-auto pr-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedBot('amenadiel');
+                  setSelectedOpeningId('free');
+                }}
+                className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                  selectedBot === 'amenadiel' && selectedOpeningId === 'free'
+                    ? 'bg-[#2B2823] border-[#81B64C]'
+                    : 'bg-[#1B1A17] border-white/[0.07] hover:border-white/20'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#F3F1EC]">
+                  <span>Modo Libre Guiado</span>
+                  <span className="font-mono text-[11px] text-[#95C662]">Todas</span>
+                </div>
+                <p className="text-[11px] text-[#B4B0A8] mt-1 leading-relaxed">
+                  Juega cualquier apertura desde cero con consejos tácticos y planes en vivo.
+                </p>
+              </button>
+
+              {filteredOpenings.map((op) => {
+                const active = selectedBot === 'amenadiel' && selectedOpeningId === op.id;
+                return (
+                  <button
+                    key={op.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedBot('amenadiel');
+                      setSelectedOpeningId(op.id);
+                    }}
+                    className={`text-left p-3 rounded-lg border transition-colors cursor-pointer space-y-1 ${
+                      active
+                        ? 'bg-[#2B2823] border-[#81B64C]'
+                        : 'bg-[#1B1A17] border-white/[0.07] hover:border-white/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#F3F1EC] truncate">{op.name}</span>
+                      <span className="font-mono text-[11px] text-[#D9A441] shrink-0">
+                        {op.eco}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-[#B4B0A8]">
+                      <span>{op.side === 'w' ? 'Con Blancas' : 'Con Negras'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono truncate text-[#7D7970]">{op.moves}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Historical Legends & Stockfish Roster */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display font-bold text-base sm:text-lg text-[#F3F1EC]">
+              Leyendas del Ajedrez y Motor Maestro
+            </h2>
+            <span className="text-xs text-[#B4B0A8]">
+              Elige un rival y abre la mesa de duelo
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {LEGEND_BOT_IDS.map((id) => {
+              const bot = BOT_PROFILES[id];
+              const active = selectedBot === id;
+              return (
+                <div
+                  key={id}
+                  onClick={() => setSelectedBot(id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedBot(id);
+                    }
+                  }}
+                  className={`p-4 rounded-xl border transition-colors cursor-pointer flex flex-col justify-between gap-3 ${
+                    active
+                      ? 'bg-[#282520] border-[#81B64C]'
+                      : 'bg-[#211F1C] border-white/[0.08] hover:border-white/20'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <img
+                      src={bot.avatar}
+                      alt={`Retrato de ${bot.name}`}
+                      referrerPolicy="no-referrer"
+                      className="w-16 h-16 rounded-xl object-cover shrink-0 border border-white/15 bg-[#161512]"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-display font-bold text-sm sm:text-base text-[#F3F1EC] truncate">
+                          {bot.name}
+                        </h3>
+                        <span className="font-mono tabular-nums text-xs font-bold text-[#D9A441] shrink-0">
+                          {bot.elo}
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-medium text-[#95C662]">{bot.subtitle}</p>
+                      <p className="text-xs text-[#B4B0A8] leading-relaxed">{bot.styleSummary}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-white/[0.07]">
+                    <span className="text-[11px] text-[#7D7970]">
+                      {active ? 'Rival seleccionado' : 'Pulsa para desafiar'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedBot(id);
+                        launchMatch(id);
+                      }}
+                      className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                        active
+                          ? 'bg-[#81B64C] hover:bg-[#93C75D] text-white'
+                          : 'bg-[#2C2925] hover:bg-[#81B64C] text-[#F3F1EC] hover:text-white'
+                      }`}
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Jugar</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Bottom Match Configuration Bar */}
+        <section className="rounded-xl bg-[#211F1C] border border-white/[0.09] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-[#B4B0A8]">Tus piezas:</span>
+              <div className="inline-flex items-center p-1 rounded-lg bg-[#161512] border border-white/10">
+                {(
+                  [
+                    { id: 'w', label: 'Blancas' },
+                    { id: 'random', label: 'Aleatorio' },
+                    { id: 'b', label: 'Negras' },
+                  ] as const
+                ).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setColorPref(c.id)}
+                    className={`min-h-[34px] px-3 rounded-md text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                      colorPref === c.id
+                        ? 'bg-[#2C2925] text-[#F3F1EC]'
+                        : 'text-[#7D7970] hover:text-[#F3F1EC]'
+                    }`}
+                  >
+                    {c.id === 'random' && <Shuffle className="w-3 h-3" />}
+                    <span>{c.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-[#B4B0A8]">Modo:</span>
+              <button
+                type="button"
+                onClick={() => setTrainingMode((v) => !v)}
+                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+                  trainingMode
+                    ? 'bg-[#2B2823] border-[#81B64C]/55 text-[#95C662]'
+                    : 'bg-[#161512] border-white/10 text-[#B4B0A8]'
+                }`}
+              >
+                {trainingMode ? 'Asistente Táctico Activo' : 'Torneo Puro (Sin ayudas)'}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => launchMatch()}
+            className="min-h-[46px] px-6 py-2.5 rounded-lg bg-[#81B64C] hover:bg-[#93C75D] text-white text-sm font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <Swords className="w-4 h-4" />
+            <span>
+              Iniciar Partida vs {activeProfile.name}
+            </span>
+          </button>
+        </section>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // STAGE 2: DEDICATED CHESS.COM-STYLE MATCH WINDOW (FULL FOCUS ARENA)
+  // =========================================================================
+  return (
+    <div className="fixed inset-0 z-50 bg-[#161512] overflow-y-auto">
+      {/* Dedicated Match Top Bar */}
+      <header className="sticky top-0 z-30 bg-[#1B1A17]/95 backdrop-blur-md border-b border-white/[0.08]">
+        <div className="max-w-[1380px] mx-auto px-3 sm:px-6 h-13 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={exitMatchToLobby}
+            className="min-h-[38px] inline-flex items-center gap-2 px-3 rounded-lg bg-[#262421] hover:bg-[#312E2B] text-xs font-semibold text-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Volver a Bots</span>
+          </button>
+
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-display font-bold text-sm text-[#F3F1EC] truncate">
+              {activeProfile.name}
+            </span>
+            <span className="font-mono tabular-nums text-xs text-[#D9A441] shrink-0">
+              {activeProfile.elo}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setTrainingMode((v) => !v)}
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                trainingMode
+                  ? 'bg-[#81B64C] text-white'
+                  : 'bg-[#262421] text-[#B4B0A8] border border-white/10'
+              }`}
+            >
+              {trainingMode ? 'Asistente ON' : 'Torneo'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((v) => !v)}
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-[#262421] text-[#B4B0A8] hover:text-[#F3F1EC] cursor-pointer"
+              aria-label={soundEnabled ? 'Silenciar' : 'Activar sonido'}
+            >
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-[1380px] mx-auto px-3 sm:px-6 py-4 sm:py-5 pb-10 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+        {/* LEFT COLUMN: OPPONENT BUBBLE + BOARD + CONTROLS */}
+        <div className="lg:col-span-7 flex flex-col gap-2.5 sm:gap-3">
+          {/* Chess.com-style Opponent Avatar + Live Speech Bubble */}
+          <div className="flex items-start gap-3 p-3 rounded-xl bg-[#211F1C] border border-white/[0.08]">
+            <img
+              src={activeProfile.avatar}
+              alt={activeProfile.name}
+              referrerPolicy="no-referrer"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover shrink-0 border border-white/15 bg-[#161512]"
+            />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-3 h-3 rounded-xs shrink-0 border ${
+                      playerColor === 'b'
+                        ? 'bg-[#EFECE5] border-white/40'
+                        : 'bg-[#2C2925] border-white/30'
+                    }`}
+                  />
+                  <span className="font-display font-bold text-xs sm:text-sm text-[#F3F1EC] truncate">
+                    {activeProfile.name}
+                  </span>
+                  <span className="font-mono tabular-nums text-[11px] text-[#D9A441]">
+                    {activeProfile.elo}
+                  </span>
+                  {botThinking && (
+                    <span className="text-[11px] font-medium text-[#95C662]">Pensando…</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 font-mono tabular-nums text-xs text-[#B4B0A8] shrink-0">
+                  {botTelemetry.depth && <span>p.{botTelemetry.depth}</span>}
+                  {((playerColor === 'b' && materialDiff > 0) ||
+                    (playerColor === 'w' && materialDiff < 0)) && (
+                    <span className="text-[#95C662] font-semibold">
+                      +{Math.abs(materialDiff)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Speech Bubble */}
+              <div className="relative px-3 py-2 rounded-lg bg-[#161512] border border-white/[0.07] text-xs text-[#F3F1EC] leading-relaxed">
+                {botComment}
+              </div>
             </div>
           </div>
 
           {/* Game Over Banner */}
           {gameResultInfo && (
-            <div className="p-3.5 rounded-lg bg-emerald-500/12 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <span className="font-semibold text-emerald-200">{gameResultInfo.label}</span>
+            <div className="p-3.5 rounded-xl bg-[#262A21] border border-[#81B64C]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="font-semibold text-[#F3F1EC]">{gameResultInfo.label}</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleExportToAnalyzer}
-                  className="min-h-[38px] px-3 py-1.5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold cursor-pointer"
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#81B64C] hover:bg-[#93C75D] text-white font-semibold cursor-pointer"
                 >
                   Revisar en Analizador / PDF
                 </button>
                 <button
                   type="button"
-                  onClick={() => startNewGame()}
-                  className="min-h-[38px] px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/15 text-slate-100 font-medium cursor-pointer"
+                  onClick={() => launchMatch()}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#2C2925] hover:bg-[#38342F] text-[#F3F1EC] font-medium cursor-pointer"
                 >
                   Revancha
                 </button>
@@ -553,7 +973,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
             </div>
           )}
 
-          {/* EvalBar + Interactive Board */}
+          {/* EvalBar + Touch-Drag ChessBoard */}
           <div className="flex items-stretch gap-2 sm:gap-3">
             {trainingMode && (
               <EvalBar evalCp={evalWhiteCp} mate={mateWhite} flipped={flipped} />
@@ -572,24 +992,24 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
             </div>
           </div>
 
-          {/* Player Status Bar (Bottom) */}
-          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#121720] border border-white/[0.09]">
+          {/* Bottom Player Strip */}
+          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#211F1C] border border-white/[0.08]">
             <div className="flex items-center gap-2.5 min-w-0">
               <span
-                className={`w-3.5 h-3.5 rounded-sm shrink-0 border ${
+                className={`w-3.5 h-3.5 rounded-xs shrink-0 border ${
                   playerColor === 'w'
-                    ? 'bg-[#F4EFE3] border-slate-400'
-                    : 'bg-[#262B35] border-slate-500'
+                    ? 'bg-[#EFECE5] border-white/40'
+                    : 'bg-[#2C2925] border-white/30'
                 }`}
               />
-              <span className="font-semibold text-xs sm:text-sm text-slate-100">
+              <span className="font-semibold text-xs sm:text-sm text-[#F3F1EC]">
                 Tú ({playerColor === 'w' ? 'Blancas' : 'Negras'})
               </span>
               {isPlayerTurn && !botThinking && (
-                <span className="text-xs font-mono text-emerald-400">Tu turno</span>
+                <span className="text-xs font-mono text-[#95C662]">Tu turno</span>
               )}
             </div>
-            <div className="flex items-center gap-2 font-mono tabular-nums text-xs text-emerald-400">
+            <div className="flex items-center gap-2 font-mono tabular-nums text-xs text-[#95C662]">
               {((playerColor === 'w' && materialDiff > 0) ||
                 (playerColor === 'b' && materialDiff < 0)) && (
                 <span>+{Math.abs(materialDiff)}</span>
@@ -597,29 +1017,16 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
             </div>
           </div>
 
-          {/* Match Controls Strip (Android 44px+ hitboxes) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-lg bg-[#121720] border border-white/[0.09]">
+          {/* Match Controls Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#211F1C] border border-white/[0.08]">
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
-                onClick={() => startNewGame()}
-                className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-md bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+                onClick={() => launchMatch()}
+                className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#2C2925] hover:bg-[#38342F] text-xs font-medium text-[#F3F1EC] transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Nueva</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const nextColor: PieceColor = playerColor === 'w' ? 'b' : 'w';
-                  setPlayerColor(nextColor);
-                  startNewGame(selectedBot, nextColor);
-                }}
-                className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-md bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
-              >
-                <FlipVertical2 className="w-3.5 h-3.5" />
-                <span>Jugar con {playerColor === 'w' ? 'Negras' : 'Blancas'}</span>
+                <span>Reiniciar</span>
               </button>
 
               {trainingMode && (
@@ -627,7 +1034,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
                   type="button"
                   disabled={botThinking || history.length === 0}
                   onClick={handleUndoPair}
-                  className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-md bg-white/5 hover:bg-white/10 disabled:opacity-40 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+                  className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#2C2925] hover:bg-[#38342F] disabled:opacity-40 text-xs font-medium text-[#F3F1EC] transition-colors cursor-pointer"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                   <span>Deshacer</span>
@@ -635,116 +1042,115 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <select
-                value={boardTheme}
-                onChange={(e) => setBoardTheme(e.target.value as BoardTheme)}
-                aria-label="Tema del tablero"
-                className="min-h-[40px] sm:min-h-[36px] bg-[#0B0E14] text-xs text-slate-200 border border-white/10 rounded-md px-2.5 focus:outline-none focus:border-emerald-500 cursor-pointer"
-              >
-                <option value="walnut">Nogal Maestro</option>
-                <option value="emerald">Torneo Esmeralda</option>
-                <option value="graphite">Grafito Pro</option>
-                <option value="slate">Pizarra Azul</option>
-              </select>
-
-              <button
-                type="button"
-                onClick={() => setSoundEnabled((v) => !v)}
-                className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-md text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                aria-label={soundEnabled ? 'Silenciar' : 'Activar sonido'}
-              >
-                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-              </button>
-            </div>
+            <select
+              value={boardTheme}
+              onChange={(e) => setBoardTheme(e.target.value as BoardTheme)}
+              aria-label="Tema del tablero"
+              className="min-h-[40px] sm:min-h-[36px] bg-[#161512] text-xs text-[#F3F1EC] border border-white/10 rounded-lg px-2.5 focus:outline-none focus:border-[#81B64C] cursor-pointer"
+            >
+              <option value="emerald">Torneo Clásico</option>
+              <option value="walnut">Nogal Maestro</option>
+              <option value="graphite">Grafito</option>
+              <option value="slate">Pizarra Azul</option>
+            </select>
           </div>
         </div>
 
-        {/* RIGHT COLUMN: TACTICAL COACH, ATTACK PLAN & MOVE HISTORY */}
+        {/* RIGHT COLUMN: AMENADIEL OPENING TRAINER + LIVE COACH + MOVES */}
         <div className="lg:col-span-5 space-y-4">
-          {/* Mode Switcher: Training vs Pure Duel */}
-          <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-3.5 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-100">
-                Asistente de Entrenamiento en Vivo
-              </div>
-              <div className="text-[11px] text-slate-400">
-                Plan de ataque, alertas tácticas y pistas paso a paso
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTrainingMode((v) => !v)}
-              className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                trainingMode
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'bg-[#0B0E14] text-slate-300 border border-white/15'
-              }`}
-            >
-              {trainingMode ? 'Entrenador Activo' : 'Modo Torneo Puro'}
-            </button>
-          </div>
-
-          {/* Bot Commentary Box */}
-          <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-4 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-amber-300">
-                {BOT_PROFILES[selectedBot].name}
-              </span>
-              {lastMove && (
-                <span className="font-mono text-slate-400">
-                  Última: {lastMove.moveNumber}.
-                  {lastMove.color === 'b' ? '..' : ''} {lastMove.san}
+          {/* Opening Trainer Progress Card (when Amenadiel trains an opening) */}
+          {selectedBot === 'amenadiel' && selectedOpening && theoryStatus && (
+            <div className="rounded-xl bg-[#211F1C] border border-white/[0.09] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <BookOpen className="w-4 h-4 text-[#D9A441] shrink-0" />
+                  <span className="font-display font-bold text-xs sm:text-sm text-[#F3F1EC] truncate">
+                    {selectedOpening.eco} · {selectedOpening.name}
+                  </span>
+                </div>
+                <span className="font-mono tabular-nums text-xs text-[#95C662] shrink-0">
+                  {theoryStatus.matchedCount}/{theoryStatus.totalCount}
                 </span>
+              </div>
+
+              <div className="h-1.5 w-full rounded-full bg-[#161512] overflow-hidden">
+                <div
+                  className="h-full bg-[#81B64C] transition-all duration-200"
+                  style={{
+                    width: `${Math.round((theoryStatus.matchedCount / theoryStatus.totalCount) * 100)}%`,
+                  }}
+                />
+              </div>
+
+              <p className="text-xs text-[#B4B0A8] leading-relaxed">{selectedOpening.summary}</p>
+
+              {theoryDeviation && (
+                <div className="p-3 rounded-lg bg-[#2A2218] border border-[#D9A441]/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-[#F3DFB4]">
+                    Desviación: jugaste <strong>{theoryDeviation.playedSan}</strong> en lugar de{' '}
+                    <strong className="font-mono">{theoryDeviation.expectedSan}</strong>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleUndoPair}
+                    className="min-h-[34px] px-3 rounded-md bg-[#D9A441] text-[#161512] font-semibold cursor-pointer"
+                  >
+                    Reintentar línea
+                  </button>
+                </div>
+              )}
+
+              {theoryStatus.completedBook && (
+                <div className="flex items-center gap-2 text-xs text-[#95C662] font-medium">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>¡Línea principal completada! Ahora jugamos el medio juego con plan táctico.</span>
+                </div>
               )}
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed">{botComment}</p>
-          </div>
+          )}
 
-          {/* Training Mode Panels */}
+          {/* Amenadiel Live Tactical Coach & Attack Plan */}
           {trainingMode && coachReport && (
-            <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-4 space-y-4">
+            <div className="rounded-xl bg-[#211F1C] border border-white/[0.09] p-4 space-y-4">
               <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
                 <div className="flex items-center gap-2">
-                  <Brain className="w-4 h-4 text-emerald-400" />
-                  <h3 className="font-display font-bold text-sm text-slate-100">
-                    Entrenador Táctico y Plan de Ataque
+                  <Brain className="w-4 h-4 text-[#95C662]" />
+                  <h3 className="font-display font-bold text-sm text-[#F3F1EC]">
+                    Entrenador Amenadiel · Plan de Ataque
                   </h3>
                 </div>
-                <span className="font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded bg-[#0B0E14] border border-white/10 text-emerald-400">
+                <span className="font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded bg-[#161512] border border-white/10 text-[#95C662]">
                   {coachReport.evalLabel}
                 </span>
               </div>
 
-              {/* Instant Player Last Move Feedback */}
+              {/* Instant Move Feedback */}
               {lastFeedback && (
-                <div className="p-3 rounded-lg bg-[#0B0E14] border border-white/[0.08] space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <ClassificationBadge classification={lastFeedback.classification} size="sm" />
-                      <span
-                        className="text-xs font-bold"
-                        style={{
-                          color: CLASSIFICATION_META[lastFeedback.classification].color,
-                        }}
-                      >
-                        Tu jugada {lastFeedback.san} ·{' '}
-                        {CLASSIFICATION_META[lastFeedback.classification].label}
-                      </span>
-                    </div>
+                <div className="p-3 rounded-lg bg-[#161512] border border-white/[0.07] space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <ClassificationBadge classification={lastFeedback.classification} size="sm" />
+                    <span
+                      className="text-xs font-bold"
+                      style={{
+                        color: CLASSIFICATION_META[lastFeedback.classification].color,
+                      }}
+                    >
+                      Tu jugada {lastFeedback.san} ·{' '}
+                      {CLASSIFICATION_META[lastFeedback.classification].label}
+                    </span>
                   </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">{lastFeedback.note}</p>
+                  <p className="text-xs text-[#B4B0A8] leading-relaxed">{lastFeedback.note}</p>
                 </div>
               )}
 
               {/* Threats & Hanging Piece Alerts */}
               {coachReport.threatsAndAlerts.length > 0 && (
-                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-red-300">
+                <div className="p-3 rounded-lg bg-[#2B1B1A] border border-[#CA3431]/40 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F4A5A3]">
                     <ShieldAlert className="w-4 h-4 shrink-0" />
                     <span>Alertas Tácticas Inmediatas</span>
                   </div>
-                  <ul className="space-y-1 text-xs text-red-200/90">
+                  <ul className="space-y-1 text-xs text-[#F4D0CE]">
                     {coachReport.threatsAndAlerts.map((alert, i) => (
                       <li key={i} className="leading-relaxed">
                         • {alert}
@@ -756,14 +1162,14 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
 
               {/* Attack Plan */}
               <div className="space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#95C662]">
                   <Swords className="w-4 h-4 shrink-0" />
                   <span>{coachReport.attackPlanTitle}</span>
                 </div>
-                <ul className="space-y-1.5 text-xs text-slate-300">
+                <ul className="space-y-1.5 text-xs text-[#D5D1C8]">
                   {coachReport.attackPlanSteps.map((step, idx) => (
                     <li key={idx} className="leading-relaxed flex gap-2">
-                      <span className="font-mono text-emerald-400 shrink-0">{idx + 1}.</span>
+                      <span className="font-mono text-[#D9A441] shrink-0">{idx + 1}.</span>
                       <span>{step}</span>
                     </li>
                   ))}
@@ -772,26 +1178,26 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
 
               {/* Positional Tips */}
               {coachReport.positionalTips.length > 0 && (
-                <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-400">
+                <div className="pt-2 border-t border-white/[0.07] space-y-1.5">
+                  <div className="text-[11px] font-semibold text-[#B4B0A8]">
                     Consejos Posicionales
                   </div>
                   {coachReport.positionalTips.map((tip, i) => (
-                    <p key={i} className="text-xs text-slate-300 leading-relaxed">
+                    <p key={i} className="text-xs text-[#D5D1C8] leading-relaxed">
                       • {tip}
                     </p>
                   ))}
                 </div>
               )}
 
-              {/* Progressive 2-Level Tactical Hint Buttons */}
+              {/* Progressive 2-Tier Hint Buttons */}
               {isPlayerTurn && !botThinking && (
                 <div className="pt-2 border-t border-white/[0.08] space-y-2.5">
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setHintTier((t) => (t < 1 ? 1 : t))}
-                      className="min-h-[42px] px-3 rounded-lg bg-[#181F2B] hover:bg-[#212A3A] border border-white/10 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="min-h-[42px] px-3 rounded-lg bg-[#2A2823] hover:bg-[#35322C] border border-white/10 text-xs font-semibold text-[#D9A441] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Lightbulb className="w-3.5 h-3.5" />
                       <span>Pista de Idea</span>
@@ -799,7 +1205,7 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
                     <button
                       type="button"
                       onClick={() => setHintTier(2)}
-                      className="min-h-[42px] px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-semibold text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="min-h-[42px] px-3 rounded-lg bg-[#81B64C]/20 hover:bg-[#81B64C]/30 border border-[#81B64C]/45 text-xs font-semibold text-[#95C662] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>Ver Mejor Jugada</span>
@@ -807,18 +1213,28 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
                   </div>
 
                   {hintTier >= 1 && (
-                    <div className="p-3 rounded-lg bg-[#0B0E14] border border-amber-500/30 text-xs text-amber-200 space-y-1">
-                      <p>{coachReport.hintLevel1}</p>
-                      {hintTier >= 2 && coachReport.hintBestMoveSan && (
-                        <div className="pt-1.5 border-t border-white/10 text-emerald-300 space-y-1">
+                    <div className="p-3 rounded-lg bg-[#161512] border border-[#D9A441]/35 text-xs text-[#F3DFB4] space-y-1">
+                      <p>
+                        {selectedBot === 'amenadiel' &&
+                        theoryStatus?.stillInBook &&
+                        theoryStatus.expectedNextSan
+                          ? `Teoría de ${selectedOpening?.name}: busca la continuación clásica del esquema.`
+                          : coachReport.hintLevel1}
+                      </p>
+                      {hintTier >= 2 && (
+                        <div className="pt-1.5 border-t border-white/10 text-[#95C662] space-y-1">
                           <div>
                             Jugada recomendada:{' '}
                             <strong className="font-mono text-sm">
-                              {coachReport.hintBestMoveSan}
+                              {selectedBot === 'amenadiel' &&
+                              theoryStatus?.stillInBook &&
+                              theoryStatus.expectedNextSan
+                                ? theoryStatus.expectedNextSan
+                                : coachReport.hintBestMoveSan}
                             </strong>
                           </div>
-                          {coachReport.hintContinuation && (
-                            <div className="font-mono text-[11px] text-slate-400">
+                          {coachReport.hintContinuation && !theoryStatus?.stillInBook && (
+                            <div className="font-mono text-[11px] text-[#B4B0A8]">
                               Línea: {coachReport.hintContinuation}
                             </div>
                           )}
@@ -832,25 +1248,25 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
           )}
 
           {!trainingMode && (
-            <div className="rounded-xl bg-[#121720] border border-white/[0.09] p-4 flex items-center gap-3 text-xs text-slate-400">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="rounded-xl bg-[#211F1C] border border-white/[0.09] p-4 flex items-center gap-3 text-xs text-[#B4B0A8]">
+              <AlertTriangle className="w-4 h-4 text-[#D9A441] shrink-0" />
               <span>
-                Modo Torneo Puro activo: las pistas, alertas y barra de evaluación están ocultas. Activa el entrenador en cualquier momento si necesitas ayuda.
+                Modo Torneo Puro activo: las pistas y barra de evaluación están ocultas. Puedes activar el Asistente desde la barra superior en cualquier momento.
               </span>
             </div>
           )}
 
-          {/* Played Moves & Export to Analyzer */}
-          <div className="rounded-xl bg-[#121720] border border-white/[0.09] overflow-hidden">
-            <div className="px-4 py-3 border-b border-white/[0.08] bg-[#0E131B] flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-200">
-                Jugadas del Duelo ({history.length})
+          {/* Moves List & Analyzer Export */}
+          <div className="rounded-xl bg-[#211F1C] border border-white/[0.09] overflow-hidden">
+            <div className="px-4 py-3 border-b border-white/[0.08] bg-[#1B1A17] flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#F3F1EC]">
+                Jugadas de la Partida ({history.length})
               </span>
               {history.length > 0 && (
                 <button
                   type="button"
                   onClick={handleExportToAnalyzer}
-                  className="min-h-[34px] inline-flex items-center gap-1.5 px-3 rounded-md bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/30 text-xs font-semibold transition-colors cursor-pointer"
+                  className="min-h-[34px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#81B64C] hover:bg-[#93C75D] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>Analizar / PDF</span>
@@ -859,8 +1275,8 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
             </div>
 
             {history.length === 0 ? (
-              <div className="p-5 text-center text-xs text-slate-400">
-                Mueve una pieza en el tablero para iniciar el duelo.
+              <div className="p-5 text-center text-xs text-[#B4B0A8]">
+                Mueve o arrastra una pieza en el tablero para comenzar.
               </div>
             ) : (
               <div className="p-3 max-h-52 overflow-y-auto grid grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
@@ -869,14 +1285,14 @@ export const BotArenaView: React.FC<BotArenaViewProps> = ({ onSendGameToAnalyzer
                   const b = history[i * 2 + 1];
                   return (
                     <React.Fragment key={i}>
-                      <div className="flex items-center gap-1.5 py-0.5 text-slate-200">
-                        <span className="text-slate-500 w-6">{w.moveNumber}.</span>
+                      <div className="flex items-center gap-1.5 py-0.5 text-[#F3F1EC]">
+                        <span className="text-[#7D7970] w-6">{w.moveNumber}.</span>
                         {w.classification && (
                           <ClassificationBadge classification={w.classification} size="xs" />
                         )}
                         <span>{w.san}</span>
                       </div>
-                      <div className="flex items-center gap-1.5 py-0.5 text-slate-200">
+                      <div className="flex items-center gap-1.5 py-0.5 text-[#F3F1EC]">
                         {b && (
                           <>
                             {b.classification && (

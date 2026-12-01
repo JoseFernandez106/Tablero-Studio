@@ -56,6 +56,8 @@ export interface AnalyzedMove extends ParsedMove {
   classification: MoveClassification;
   phase: GamePhase;
   topLines: EngineLine[];
+  refutationSan?: string[];
+  refutationUci?: string[];
   coachNote: string;
 }
 

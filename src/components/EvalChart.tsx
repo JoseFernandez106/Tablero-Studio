@@ -11,7 +11,7 @@ interface EvalChartProps {
 export const EvalChart: React.FC<EvalChartProps> = ({ moves, currentPly, onSelectPly }) => {
   if (moves.length === 0) {
     return (
-      <div className="h-28 flex items-center justify-center text-xs text-slate-400 border border-white/10 rounded-lg bg-[#12161E]">
+      <div className="h-28 flex items-center justify-center text-xs text-[#B4B0A8] border border-white/10 rounded-lg bg-[#1B1A17]">
         Ejecuta el análisis con Stockfish 19 para generar la gráfica de ventaja.
       </div>
     );
@@ -33,16 +33,16 @@ export const EvalChart: React.FC<EvalChartProps> = ({ moves, currentPly, onSelec
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-xs text-slate-400">
+      <div className="flex items-center justify-between text-xs text-[#B4B0A8]">
         <span>Curva de ventaja (Blancas / Negras)</span>
-        <span className="font-mono tabular-nums text-slate-300">
+        <span className="font-mono tabular-nums text-[#F3F1EC]">
           {activeMove
             ? `${activeMove.moveNumber}.${activeMove.color === 'b' ? '..' : ''} ${activeMove.san} (${formatEvalLabel(activeMove.evalAfterCp, activeMove.mateAfter)})`
             : 'Posición inicial'}
         </span>
       </div>
 
-      <div className="relative rounded-lg overflow-hidden border border-white/10 bg-[#12161E]">
+      <div className="relative rounded-lg overflow-hidden border border-white/10 bg-[#1B1A17]">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           className="w-full h-24 block cursor-pointer"
@@ -60,18 +60,18 @@ export const EvalChart: React.FC<EvalChartProps> = ({ moves, currentPly, onSelec
             y1={height / 2}
             x2={width}
             y2={height / 2}
-            stroke="rgba(148, 163, 184, 0.25)"
+            stroke="rgba(243, 241, 236, 0.22)"
             strokeDasharray="4 4"
             strokeWidth="1"
           />
 
           {/* White Advantage Area */}
-          <polygon points={areaPoints} fill="rgba(241, 245, 249, 0.86)" />
+          <polygon points={areaPoints} fill="rgba(239, 236, 229, 0.86)" />
 
-          {/* Accent Line */}
+          {/* Matte Tournament Green Accent Line */}
           <polyline
             fill="none"
-            stroke="#10B981"
+            stroke="#81B64C"
             strokeWidth="2"
             points={linePoints}
           />
@@ -88,7 +88,7 @@ export const EvalChart: React.FC<EvalChartProps> = ({ moves, currentPly, onSelec
                 cy={cy}
                 r="3.5"
                 fill={CLASSIFICATION_META[m.classification].color}
-                stroke="#0E1116"
+                stroke="#161512"
                 strokeWidth="1"
               />
             );
@@ -100,7 +100,7 @@ export const EvalChart: React.FC<EvalChartProps> = ({ moves, currentPly, onSelec
             y1="0"
             x2={activeX}
             y2={height}
-            stroke="#F59E0B"
+            stroke="#D9A441"
             strokeWidth="1.5"
           />
         </svg>

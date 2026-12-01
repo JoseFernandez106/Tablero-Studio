@@ -117,8 +117,8 @@ export function cpToWinPercent(cp: number): number {
  */
 export function moveWinLossToAccuracy(winBeforeForMover: number, winAfterForMover: number): number {
   const diff = Math.max(0, winBeforeForMover - winAfterForMover);
-  if (diff <= 1.1) return 100;
-  const raw = 103.1668 * Math.exp(-0.0295 * (diff - 0.6)) - 3.1669;
+  if (diff <= 1.25) return 100;
+  const raw = 103.1668 * Math.exp(-0.0275 * (diff - 0.7)) - 3.1669;
   return Math.max(0, Math.min(100, raw));
 }
 
@@ -394,10 +394,22 @@ export function buildCoachNote(params: {
   mateAfterWhite: number | null;
   evalAfterWhiteCp: number;
   openingName?: string;
+  refutationSan?: string[];
 }): string {
-  const { move, classification, bestMoveSan, cpLoss, mateBeforeWhite, mateAfterWhite, evalAfterWhiteCp, openingName } = params;
+  const {
+    move,
+    classification,
+    bestMoveSan,
+    cpLoss,
+    mateBeforeWhite,
+    mateAfterWhite,
+    evalAfterWhiteCp,
+    openingName,
+    refutationSan,
+  } = params;
   const isWhite = move.color === 'w';
   const sideLabel = isWhite ? 'Las blancas' : 'Las negras';
+  const refSnippet = refutationSan && refutationSan.length > 0 ? refutationSan.slice(0, 3).join(' ') : '';
 
   if (classification === 'book') {
     return openingName
@@ -430,13 +442,13 @@ export function buildCoachNote(params: {
   const missedMate = mateBeforeWhite !== null && (isWhite ? mateBeforeWhite > 0 : mateBeforeWhite < 0);
 
   if (classification === 'inaccuracy') {
-    return `Imprecisión (${(cpLoss / 100).toFixed(1)} peones). ${sideLabel} cedieron iniciativa; ${bestMoveSan} era más precisa.`;
+    return `Imprecisión (${(cpLoss / 100).toFixed(1)} peones). ${sideLabel} cedieron iniciativa${refSnippet ? ` ante ${refSnippet}` : ''}; ${bestMoveSan} era más precisa.`;
   }
   if (classification === 'mistake') {
     if (missedMate) {
       return `Error táctico: se escapó una secuencia de mate forzado con ${bestMoveSan}.`;
     }
-    return `Error importante: ${move.san} pierde cerca de ${(cpLoss / 100).toFixed(1)} peones de ventaja. La mejor respuesta era ${bestMoveSan}.`;
+    return `Error importante: ${move.san} pierde cerca de ${(cpLoss / 100).toFixed(1)} peones${refSnippet ? ` tras ${refSnippet}` : ''}. La mejor respuesta era ${bestMoveSan}.`;
   }
 
   if (oppMate) {
@@ -447,7 +459,7 @@ export function buildCoachNote(params: {
   }
 
   const evalText = formatEvalLabel(evalAfterWhiteCp, mateAfterWhite);
-  return `Error grave (${move.san}): la evaluación cambia bruscamente a ${evalText}. ${bestMoveSan} mantenía la posición bajo control.`;
+  return `Error grave (${move.san}): permite ${refSnippet || 'contrajuego decisivo'} y la evaluación cambia a ${evalText}. ${bestMoveSan} mantenía la posición bajo control.`;
 }
 
 export const CLASSIFICATION_META: Record<

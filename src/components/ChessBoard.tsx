@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import type { BoardTheme, MoveClassification } from '../types/chess';
 import { ChessPiece } from './ChessPieces';
@@ -34,17 +34,17 @@ const THEME_CONFIG: Record<
   }
 > = {
   emerald: {
-    frameBg: '#1B221D',
-    frameBorder: 'rgba(115, 149, 82, 0.28)',
+    frameBg: '#22211D',
+    frameBorder: 'rgba(129, 182, 76, 0.25)',
     light: '#EEEED2',
-    dark: '#739552',
+    dark: '#769656',
     highlight: 'rgba(246, 246, 105, 0.56)',
-    coordLight: '#739552',
+    coordLight: '#769656',
     coordDark: '#EEEED2',
   },
   walnut: {
-    frameBg: '#271D15',
-    frameBorder: 'rgba(181, 136, 99, 0.32)',
+    frameBg: '#261E17',
+    frameBorder: 'rgba(181, 136, 99, 0.28)',
     light: '#F0D9B5',
     dark: '#B58863',
     highlight: 'rgba(245, 198, 70, 0.52)',
@@ -52,20 +52,20 @@ const THEME_CONFIG: Record<
     coordDark: '#F0D9B5',
   },
   graphite: {
-    frameBg: '#161B24',
-    frameBorder: 'rgba(148, 163, 184, 0.24)',
-    light: '#DDE3EC',
-    dark: '#556173',
-    highlight: 'rgba(52, 211, 153, 0.42)',
-    coordLight: '#556173',
-    coordDark: '#DDE3EC',
+    frameBg: '#1E1D1A',
+    frameBorder: 'rgba(243, 241, 236, 0.14)',
+    light: '#DFDFDC',
+    dark: '#676661',
+    highlight: 'rgba(129, 182, 76, 0.45)',
+    coordLight: '#676661',
+    coordDark: '#DFDFDC',
   },
   slate: {
-    frameBg: '#18212B',
-    frameBorder: 'rgba(110, 140, 160, 0.28)',
+    frameBg: '#1B2127',
+    frameBorder: 'rgba(110, 140, 160, 0.25)',
     light: '#DEE3E6',
     dark: '#6D8A9E',
-    highlight: 'rgba(56, 189, 248, 0.44)',
+    highlight: 'rgba(217, 164, 65, 0.45)',
     coordLight: '#6D8A9E',
     coordDark: '#DEE3E6',
   },
@@ -73,6 +73,18 @@ const THEME_CONFIG: Record<
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+interface ActiveDragState {
+  from: string;
+  pieceKey: string;
+  startX: number;
+  startY: number;
+  clientX: number;
+  clientY: number;
+  isTouch: boolean;
+  isDragging: boolean;
+  hoverSquare: string | null;
+}
 
 export const ChessBoard: React.FC<ChessBoardProps> = ({
   fen,
@@ -85,12 +97,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   onMove,
 }) => {
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
-  const [dragFrom, setDragFrom] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<ActiveDragState | null>(null);
+  const [userArrows, setUserArrows] = useState<BoardArrow[]>([]);
+  const [rightDragFrom, setRightDragFrom] = useState<string | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{
     from: string;
     to: string;
     color: 'w' | 'b';
   } | null>(null);
+
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
   const chess = useMemo(() => {
     try {
@@ -122,6 +138,23 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   const displayFiles = flipped ? [...FILES].reverse() : FILES;
   const palette = THEME_CONFIG[theme];
 
+  const getSquareFromPoint = (clientX: number, clientY: number): string | null => {
+    const el = gridRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top ||
+      clientY > rect.bottom
+    ) {
+      return null;
+    }
+    const col = Math.min(7, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * 8)));
+    const row = Math.min(7, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * 8)));
+    return `${displayFiles[col]}${displayRanks[row]}`;
+  };
+
   const attemptMove = (from: string, to: string) => {
     if (!interactive || !onMove || from === to) return false;
     try {
@@ -138,6 +171,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       const ok = onMove(from, to);
       if (ok) {
         setSelectedSquare(null);
+        setUserArrows([]);
       }
       return ok;
     } catch {
@@ -145,8 +179,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     }
   };
 
-  const handleSquareClick = (sqName: string) => {
+  const handleSquareTap = (sqName: string) => {
     if (!interactive || pendingPromotion) return;
+    setUserArrows([]);
 
     if (selectedSquare) {
       if (selectedSquare === sqName) {
@@ -167,6 +202,97 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     }
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pendingPromotion) return;
+
+    // Desktop right-click arrow drawing
+    if (e.button === 2) {
+      const sq = getSquareFromPoint(e.clientX, e.clientY);
+      if (sq) setRightDragFrom(sq);
+      return;
+    }
+    if (e.button !== 0 || !interactive) return;
+
+    const sq = getSquareFromPoint(e.clientX, e.clientY);
+    if (!sq) return;
+
+    const piece = chess.get(sq as Square);
+    if (piece && piece.color === turn) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setSelectedSquare(sq);
+      setUserArrows([]);
+      setDragState({
+        from: sq,
+        pieceKey: `${piece.color}${piece.type}`,
+        startX: e.clientX,
+        startY: e.clientY,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        isTouch: e.pointerType === 'touch',
+        isDragging: false,
+        hoverSquare: sq,
+      });
+    } else {
+      handleSquareTap(sq);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragState) return;
+    const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+    const isDragging = dragState.isDragging || dist > 6;
+    const visualY = dragState.isTouch ? e.clientY - 26 : e.clientY;
+    const hoverSq = getSquareFromPoint(e.clientX, visualY);
+
+    setDragState((prev) =>
+      prev
+        ? {
+            ...prev,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            isDragging,
+            hoverSquare: hoverSq,
+          }
+        : null
+    );
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button === 2 && rightDragFrom) {
+      const toSq = getSquareFromPoint(e.clientX, e.clientY);
+      if (toSq && toSq !== rightDragFrom) {
+        setUserArrows((prev) => {
+          const exists = prev.some((a) => a.from === rightDragFrom && a.to === toSq);
+          if (exists) {
+            return prev.filter((a) => !(a.from === rightDragFrom && a.to === toSq));
+          }
+          return [...prev, { from: rightDragFrom, to: toSq, color: 'amber' }];
+        });
+      }
+      setRightDragFrom(null);
+      return;
+    }
+
+    if (!dragState) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (dragState.isDragging) {
+      const visualY = dragState.isTouch ? e.clientY - 26 : e.clientY;
+      const dropSq = getSquareFromPoint(e.clientX, visualY);
+      if (dropSq && dropSq !== dragState.from) {
+        attemptMove(dragState.from, dropSq);
+      }
+    }
+
+    setDragState(null);
+  };
+
+  const handlePointerCancel = () => {
+    setDragState(null);
+  };
+
   const squareToSvgCoords = (sq: string): { x: number; y: number } | null => {
     const fIdx = FILES.indexOf(sq[0]);
     const rIdx = RANKS.indexOf(sq[1]);
@@ -179,16 +305,28 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     };
   };
 
+  const combinedArrows = useMemo(() => [...arrows, ...userArrows], [arrows, userArrows]);
+  const squareSizePx = gridRef.current ? gridRef.current.getBoundingClientRect().width / 8 : 56;
+
   return (
     <div
-      className="relative w-full aspect-square select-none touch-manipulation rounded-xl p-1.5 sm:p-2.5 shadow-2xl"
+      className="relative w-full aspect-square select-none rounded-xl p-1.5 sm:p-2.5 shadow-2xl"
       style={{
         backgroundColor: palette.frameBg,
         border: `1px solid ${palette.frameBorder}`,
       }}
+      onContextMenu={(e) => e.preventDefault()}
     >
       {/* Inner recessed tournament playing surface */}
-      <div className="relative w-full h-full rounded-md overflow-hidden ring-1 ring-black/60 shadow-inner">
+      <div
+        ref={gridRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        style={{ touchAction: interactive ? 'none' : 'auto' }}
+        className="relative w-full h-full rounded-md overflow-hidden ring-1 ring-black/60 shadow-inner"
+      >
         <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
           {displayRanks.map((rank, visualRowIdx) =>
             displayFiles.map((file, visualColIdx) => {
@@ -202,6 +340,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               const isKingInCheck = inCheck && piece?.type === 'k' && piece.color === turn;
               const isLegalTarget = legalTargets.has(sqName);
               const isCaptureTarget = legalTargets.get(sqName) === true;
+              const isBeingDragged = dragState?.isDragging && dragState.from === sqName;
+              const isDragHover =
+                dragState?.isDragging &&
+                dragState.hoverSquare === sqName &&
+                isLegalTarget;
 
               const showBadge =
                 Boolean(classification) &&
@@ -218,25 +361,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   role="button"
                   tabIndex={-1}
                   aria-label={`Casilla ${sqName}${piece ? ' con pieza' : ''}`}
-                  onClick={() => handleSquareClick(sqName)}
-                  onDragOver={(e) => {
-                    if (interactive) e.preventDefault();
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragFrom && interactive) {
-                      attemptMove(dragFrom, sqName);
-                    }
-                    setDragFrom(null);
-                  }}
                   className="relative flex items-center justify-center cursor-pointer group"
                   style={{
                     background: squareBg,
                   }}
                 >
-                  {/* Subtle hover outline on desktop */}
-                  {interactive && (
-                    <div className="absolute inset-0 opacity-0 group-hover:opacity-100 ring-1 ring-inset ring-black/15 pointer-events-none transition-opacity duration-100" />
+                  {/* Hover or drop target indicator */}
+                  {isDragHover && (
+                    <div className="absolute inset-0 ring-4 ring-inset ring-white/65 z-20 pointer-events-none" />
                   )}
 
                   {/* Last Move or Selected Highlight */}
@@ -245,7 +377,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                       className="absolute inset-0 pointer-events-none"
                       style={{
                         backgroundColor: isSelected
-                          ? 'rgba(16, 185, 129, 0.48)'
+                          ? 'rgba(129, 182, 76, 0.50)'
                           : palette.highlight,
                       }}
                     />
@@ -257,7 +389,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                       className="absolute inset-0 pointer-events-none"
                       style={{
                         background:
-                          'radial-gradient(circle, rgba(220,38,38,0.92) 0%, rgba(220,38,38,0.45) 55%, transparent 80%)',
+                          'radial-gradient(circle, rgba(202,52,49,0.92) 0%, rgba(202,52,49,0.45) 55%, transparent 80%)',
                       }}
                     />
                   )}
@@ -283,18 +415,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   )}
 
                   {/* Chess Piece */}
-                  {piece && (
+                  {piece && !isBeingDragged && (
                     <div
-                      draggable={interactive && piece.color === turn}
-                      onDragStart={() => {
-                        if (interactive && piece.color === turn) {
-                          setDragFrom(sqName);
-                          setSelectedSquare(sqName);
-                        }
-                      }}
-                      className={`relative z-10 w-[88%] h-[88%] transition-transform duration-100 ${
+                      className={`relative z-10 w-[88%] h-[88%] transition-transform duration-100 pointer-events-none ${
                         interactive && piece.color === turn
-                          ? 'cursor-grab active:cursor-grabbing sm:hover:scale-[1.04] active:scale-95'
+                          ? 'sm:group-hover:scale-[1.04]'
                           : ''
                       }`}
                     >
@@ -323,7 +448,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         </div>
 
         {/* SVG Arrows Overlay */}
-        {arrows.length > 0 && (
+        {combinedArrows.length > 0 && (
           <svg
             viewBox="0 0 800 800"
             className="absolute inset-0 w-full h-full pointer-events-none z-20"
@@ -337,7 +462,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 refY="2"
                 orient="auto"
               >
-                <polygon points="0 0, 4 2, 0 4" fill="rgba(16, 185, 129, 0.92)" />
+                <polygon points="0 0, 4 2, 0 4" fill="rgba(129, 182, 76, 0.92)" />
               </marker>
               <marker
                 id="arrow-amber"
@@ -347,7 +472,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 refY="2"
                 orient="auto"
               >
-                <polygon points="0 0, 4 2, 0 4" fill="rgba(245, 158, 11, 0.88)" />
+                <polygon points="0 0, 4 2, 0 4" fill="rgba(217, 164, 65, 0.90)" />
               </marker>
               <marker
                 id="arrow-sky"
@@ -357,10 +482,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 refY="2"
                 orient="auto"
               >
-                <polygon points="0 0, 4 2, 0 4" fill="rgba(56, 189, 248, 0.88)" />
+                <polygon points="0 0, 4 2, 0 4" fill="rgba(92, 139, 176, 0.90)" />
               </marker>
             </defs>
-            {arrows.map((arrow, idx) => {
+            {combinedArrows.map((arrow, idx) => {
               const p1 = squareToSvgCoords(arrow.from);
               const p2 = squareToSvgCoords(arrow.to);
               if (!p1 || !p2) return null;
@@ -375,9 +500,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               const endY = p2.y - (dy / len) * shorten;
 
               const strokeMap = {
-                emerald: 'rgba(16, 185, 129, 0.9)',
-                amber: 'rgba(245, 158, 11, 0.86)',
-                sky: 'rgba(56, 189, 248, 0.86)',
+                emerald: 'rgba(129, 182, 76, 0.92)',
+                amber: 'rgba(217, 164, 65, 0.90)',
+                sky: 'rgba(92, 139, 176, 0.90)',
               };
 
               return (
@@ -400,8 +525,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         {/* Pawn Promotion Picker Modal */}
         {pendingPromotion && (
           <div className="absolute inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4">
-            <div className="bg-[#121720] border border-white/15 rounded-xl p-4 shadow-2xl space-y-3">
-              <p className="text-xs font-semibold text-slate-200 text-center">
+            <div className="bg-[#211F1C] border border-white/15 rounded-xl p-4 shadow-2xl space-y-3">
+              <p className="text-xs font-semibold text-[#F3F1EC] text-center">
                 Elige pieza de coronación
               </p>
               <div className="flex items-center gap-2">
@@ -413,7 +538,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                       onMove?.(pendingPromotion.from, pendingPromotion.to, promo);
                       setPendingPromotion(null);
                     }}
-                    className="w-12 h-12 sm:w-14 sm:h-14 p-1.5 rounded-lg bg-[#1A212D] hover:bg-emerald-500/20 border border-white/10 hover:border-emerald-500/50 transition-colors cursor-pointer"
+                    className="w-12 h-12 sm:w-14 sm:h-14 p-1.5 rounded-lg bg-[#2C2925] hover:bg-[#81B64C]/25 border border-white/10 hover:border-[#81B64C]/60 transition-colors cursor-pointer"
                   >
                     <ChessPiece pieceKey={`${pendingPromotion.color}${promo}`} />
                   </button>
@@ -422,7 +547,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingPromotion(null)}
-                className="w-full min-h-[40px] py-1.5 text-xs text-slate-400 hover:text-white transition-colors"
+                className="w-full min-h-[40px] py-1.5 text-xs text-[#B4B0A8] hover:text-white transition-colors"
               >
                 Cancelar
               </button>
@@ -430,6 +555,22 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           </div>
         )}
       </div>
+
+      {/* Floating Dragged Piece (Touch + Desktop Pointer Drag) */}
+      {dragState && dragState.isDragging && (
+        <div
+          className="fixed pointer-events-none z-50 drop-shadow-[0_12px_18px_rgba(0,0,0,0.65)]"
+          style={{
+            width: `${squareSizePx * 1.12}px`,
+            height: `${squareSizePx * 1.12}px`,
+            left: dragState.clientX,
+            top: dragState.isTouch ? dragState.clientY - 26 : dragState.clientY,
+            transform: 'translate(-50%, -50%)',
+          }}
+        >
+          <ChessPiece pieceKey={dragState.pieceKey} />
+        </div>
+      )}
     </div>
   );
 };
