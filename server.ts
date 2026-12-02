@@ -66,7 +66,7 @@ async function verifyFirebaseUserAndPro(idToken: string): Promise<{
   const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
   const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     firebaseConfig.projectId
-  )}/databases/${encodeURIComponent(dbId)}/documents/publicProfiles/${encodeURIComponent(user.localId)}`;
+  )}/databases/${encodeURIComponent(dbId)}/documents/usuarios/${encodeURIComponent(user.localId)}`;
 
   const profileRes = await fetch(docUrl, {
     headers: {
@@ -80,14 +80,22 @@ async function verifyFirebaseUserAndPro(idToken: string): Promise<{
 
   const profileDoc = (await profileRes.json()) as {
     fields?: {
+      planActivo?: { stringValue?: string };
       plan?: { stringValue?: string };
+      vencimientoPlan?: { stringValue?: string };
       planExpiresAt?: { stringValue?: string };
       banned?: { booleanValue?: boolean };
     };
   };
 
-  const plan = profileDoc.fields?.plan?.stringValue || 'free';
-  const planExpiresAt = profileDoc.fields?.planExpiresAt?.stringValue || '';
+  const plan =
+    profileDoc.fields?.planActivo?.stringValue ||
+    profileDoc.fields?.plan?.stringValue ||
+    'gratis';
+  const vencimientoPlan =
+    profileDoc.fields?.vencimientoPlan?.stringValue ||
+    profileDoc.fields?.planExpiresAt?.stringValue ||
+    '';
   const banned = Boolean(profileDoc.fields?.banned?.booleanValue);
 
   if (banned) {
@@ -99,8 +107,8 @@ async function verifyFirebaseUserAndPro(idToken: string): Promise<{
     throw new Error('Amenadiel IA es exclusivo del plan PRO Mensual o PRO Anual.');
   }
 
-  if (planExpiresAt) {
-    const expMs = Date.parse(planExpiresAt);
+  if (vencimientoPlan) {
+    const expMs = Date.parse(vencimientoPlan);
     if (!Number.isNaN(expMs) && expMs < Date.now()) {
       throw new Error('Tu plan PRO ha expirado. Renuévalo por Nequi para seguir usando Amenadiel IA.');
     }
