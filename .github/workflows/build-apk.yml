@@ -54,22 +54,7 @@ jobs:
             fs.writeFileSync(buildGradlePath, gradle);
           '
 
-      - name: Inyectar verificacion de integridad de paquete original (MainActivity)
-        run: |
-          python3 - << 'EOF'
-          import glob
 
-          files = glob.glob("android/app/src/main/java/**/MainActivity.*", recursive=True)
-          for f in files:
-              if f.endswith(".java"):
-                  with open(f, "r") as fh:
-                      code = fh.read()
-                  if "getPackageName()" not in code:
-                      inject = '\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        super.onCreate(savedInstanceState);\n        if (!"com.ajedrez.app".equals(getPackageName())) {\n            finishAffinity();\n            System.exit(0);\n        }\n    }\n'
-                      code = code.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {" + inject)
-                      with open(f, "w") as fh:
-                          fh.write(code)
-          EOF
 
       - name: Compilar APK Release (si hay Keystore en Secrets) o Debug firmado
         env:
