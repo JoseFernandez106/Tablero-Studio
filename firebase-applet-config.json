@@ -3,7 +3,7 @@
   "appId": "1:229550146917:web:7271a071d08719fb168d8c",
   "apiKey": "AIzaSyDaQ-LlwTEMWJ7Y7K5vISTgudr-fL-nNNs",
   "authDomain": "ajedrez-7558f.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-tablerostudio-9cafff3d-bfa9-4021-b189-3ffb7fc7895c",
+  "firestoreDatabaseId": "(default)",
   "storageBucket": "ajedrez-7558f.firebasestorage.app",
   "messagingSenderId": "229550146917",
   "measurementId": "",

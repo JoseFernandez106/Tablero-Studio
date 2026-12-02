@@ -23,6 +23,7 @@ import {
   SKILL_STARTING_ELO,
   createInitialAccountDocs,
   fetchMyCloudGames,
+  isAdminAccount,
   isPlanActive,
   isProActive,
   redeemActivationCode,
@@ -65,6 +66,7 @@ interface AccountAndPlansModalProps {
   onClose: () => void;
   onStartAppeal: () => void;
   onOpenPgnInAnalyzer: (pgn: string, playedAsBlack: boolean) => void;
+  onOpenAdmin?: () => void;
 }
 
 const ACHIEVEMENT_META: Record<string, { label: string; desc: string }> = {
@@ -84,6 +86,7 @@ export const AccountAndPlansModal: React.FC<AccountAndPlansModalProps> = ({
   onClose,
   onStartAppeal,
   onOpenPgnInAnalyzer,
+  onOpenAdmin,
 }) => {
   const [tab, setTab] = useState<AccountModalTab>(initialTab);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -808,7 +811,20 @@ export const AccountAndPlansModal: React.FC<AccountAndPlansModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {isAdminAccount(firebaseUser?.email || profile.email) && onOpenAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenAdmin();
+                      }}
+                      className="h-9 px-3 rounded-lg bg-[#D9A441] hover:bg-[#E8B85B] text-[#171208] text-xs font-bold inline-flex items-center gap-1.5 shadow-md"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      Panel Admin
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setEditing((v) => !v)}

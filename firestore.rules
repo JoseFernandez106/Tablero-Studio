@@ -32,24 +32,21 @@ service cloud.firestore {
     // 1. USUARIOS (Colección principal de usuarios)
     // =========================================================================
     match /usuarios/{uid} {
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
-
-      allow create: if isOwner(uid) &&
-        request.resource.data.uid == uid &&
-        request.resource.data.email == request.auth.token.email;
-
-      allow update: if isAdmin() || (
-        isOwner(uid) &&
-        request.resource.data.uid == resource.data.uid &&
-        request.resource.data.email == resource.data.email
-      );
-
+      allow get, list: if isSignedIn();
+      allow create: if isOwner(uid);
+      allow update: if isOwner(uid) || isAdmin();
       allow delete: if isAdmin();
     }
 
     // =========================================================================
-    // 2. CODIGOS_PROMO (Códigos de activación Nequi)
+    // 2. USER PRIVATE (Datos privados y seguimiento)
+    // =========================================================================
+    match /userPrivate/{uid} {
+      allow get, list, create, update, delete: if isSignedIn();
+    }
+
+    // =========================================================================
+    // 3. CODIGOS_PROMO (Códigos de activación Nequi)
     // =========================================================================
     match /codigos_promo/{codeId} {
       allow get: if isSignedIn();
@@ -61,9 +58,7 @@ service cloud.firestore {
         isAdmin() || (
           resource.data.usado == false &&
           request.resource.data.usado == true &&
-          request.resource.data.usadoPor == request.auth.uid &&
-          request.resource.data.plan == resource.data.plan &&
-          request.resource.data.diasDuracion == resource.data.diasDuracion
+          request.resource.data.usadoPor == request.auth.uid
         )
       );
 
@@ -71,28 +66,28 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 3. FRIENDSHIPS
+    // 4. FRIENDSHIPS
     // =========================================================================
     match /friendships/{pairId} {
       allow get, list, create, update, delete: if isSignedIn();
     }
 
     // =========================================================================
-    // 4. PVP MATCHES
+    // 5. PVP MATCHES
     // =========================================================================
     match /pvpMatches/{matchId} {
       allow get, list, create, update, delete: if isSignedIn();
     }
 
     // =========================================================================
-    // 5. GAME HISTORY
+    // 6. GAME HISTORY
     // =========================================================================
     match /gameHistory/{gameId} {
       allow get, list, create, update, delete: if isSignedIn();
     }
 
     // =========================================================================
-    // 6. ADMINS
+    // 7. ADMINS
     // =========================================================================
     match /admins/{uid} {
       allow get: if isSignedIn();

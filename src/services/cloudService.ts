@@ -10,6 +10,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -195,12 +196,13 @@ export async function createInitialAccountDocs(params: {
     updatedAt: serverTimestamp(),
   };
 
-  const batch = writeBatch(db);
-  batch.set(doc(db, 'usuarios', params.uid), usuarioData);
-  batch.set(doc(db, 'userPrivate', params.uid), privateData);
-
   try {
-    await batch.commit();
+    await setDoc(doc(db, 'usuarios', params.uid), usuarioData, { merge: true });
+    try {
+      await setDoc(doc(db, 'userPrivate', params.uid), privateData, { merge: true });
+    } catch {
+      // non-critical auxiliary doc
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `usuarios/${params.uid}`);
   }

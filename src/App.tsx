@@ -166,7 +166,7 @@ export default function App() {
   }, [totalAlertsCount, preferences.soundEnabled]);
 
   const userIsPro = isProActive(profile);
-  const userIsAdmin = isAdminAccount(firebaseUser?.email);
+  const userIsAdmin = isAdminAccount(firebaseUser?.email || profile?.email);
 
   const navItems = useMemo(() => {
     const base: Array<{
@@ -369,6 +369,21 @@ export default function App() {
             </nav>
 
             <div className="flex items-center gap-2 shrink-0">
+              {userIsAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setActiveView('admin')}
+                  className={`min-h-[36px] items-center gap-1.5 px-3 rounded-lg text-xs font-semibold inline-flex transition-colors cursor-pointer ${
+                    activeView === 'admin'
+                      ? 'bg-[#D9A441] text-[#171208]'
+                      : 'bg-[#D9A441]/18 hover:bg-[#D9A441]/28 border border-[#D9A441]/40 text-[#F3D27A]'
+                  }`}
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Admin</span>
+                </button>
+              )}
+
               {!userIsPro && (
                 <button
                   type="button"
@@ -627,6 +642,7 @@ export default function App() {
           setAccountModalOpen(false);
           handleLoadPgn(pgn, false, playedAsBlack);
         }}
+        onOpenAdmin={() => setActiveView('admin')}
       />
     </div>
   );
